@@ -1,5 +1,5 @@
 -- =============================================================
--- Tareas 8.2-8.5: partidas de ¿Más o menos?, Adivina el jugador y Carrera oculta comprobadas en el servidor.
+-- Tareas 8.2-8.6: partidas de ¿Más o menos?, Adivina el jugador y Carrera oculta comprobadas en el servidor.
 -- Ejecutar una vez en Supabase > SQL Editor, DESPUÉS de gm.sql (usa su clave `gm_secret` y `private.gm_check_secret`).
 -- Volver a ejecutarlo no rompe nada.
 --
@@ -10,8 +10,10 @@
 -- nunca cuenta dos veces ni deja cambiarla.
 --
 -- La tabla es PRIVADA (RLS sin policy) y las funciones piden la clave del servidor (GM_DB_SECRET en Vercel): con la anon
--- key, que es pública, nadie puede crear ni avanzar partidas. No se guarda quién juega (ni IP ni nada parecido): sin
--- cuentas (hasta la Tarea 8.5) una partida es anónima, y se borra a los dos días.
+-- key, que es pública, nadie puede crear ni avanzar partidas. Sin sesión no se guarda quién juega (ni IP ni nada
+-- parecido): la partida es anónima. Con la sesión abierta (Tarea 8.6) se guarda la cuenta, y cada cuenta tiene una sola
+-- partida por reto y día: volver a empezar devuelve la que ya tenía (así nadie se queda con la mejor de varias para el
+-- ranking). Todas se borran a los dos días.
 -- Sin la variable, o si Supabase falla, la web lleva las partidas en la memoria de cada instancia.
 -- =============================================================
 
@@ -24,10 +26,14 @@ create table if not exists public.game_runs (
     score       smallint not null default 0,         -- puntos (2 por acierto; en Adivina y Carrera oculta, 20 a la primera)
     total_ms    integer not null default 0,          -- tiempo de respuesta medido en el servidor (desempate, Tarea 8.6)
     created_at  timestamptz not null default now(),
-    finished_at timestamptz
+    finished_at timestamptz,
+    user_id     uuid                                 -- la cuenta, si se empezó con la sesión abierta (Tarea 8.6)
 );
 
+alter table public.game_runs add column if not exists user_id uuid;
 create index if not exists game_runs_created_at on public.game_runs (created_at);
+-- Una partida por cuenta, reto y día (Tarea 8.6)
+create unique index if not exists game_runs_user_game_day on public.game_runs (user_id, game, day) where user_id is not null;
 
 alter table public.game_runs enable row level security;  -- sin policy: nadie la lee ni escribe directamente
 
@@ -65,11 +71,16 @@ end;
 $$;
 revoke all on function private.game_par_stats(text, date) from public, anon, authenticated;
 
-create or replace function public.game_run_create(p_secret text, p_id uuid, p_game text, p_day date, p_state jsonb) returns void
+-- Partida nueva. Con `p_user` (empezada con la sesión abierta, Tarea 8.6), si esa cuenta ya tenía una de ese reto ese
+-- día, no se crea otra: devuelve el número de la que ya tenía (si no, `p_id`).
+drop function if exists public.game_run_create(text, uuid, text, date, jsonb);
+create or replace function public.game_run_create(p_secret text, p_id uuid, p_game text, p_day date, p_state jsonb, p_user uuid default null) returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+    v_id uuid;
 begin
     perform private.gm_check_secret(p_secret);
     if p_game is null or p_game not in ('mas-o-menos', 'adivina', 'carrera') or p_day is null
@@ -88,11 +99,25 @@ begin
          group by r.game, r.day
         on conflict (game, day) do nothing;
     delete from public.game_runs where created_at < now() - interval '2 days';
-    insert into public.game_runs (id, game, day, state) values (p_id, p_game, p_day, p_state);
+
+    if p_user is not null then
+        select r.id into v_id from public.game_runs r where r.user_id = p_user and r.game = p_game and r.day = p_day;
+        if v_id is not null then
+            return v_id;
+        end if;
+    end if;
+    insert into public.game_runs (id, game, day, state, user_id) values (p_id, p_game, p_day, p_state, p_user)
+        on conflict (user_id, game, day) where user_id is not null do nothing;
+    if found then
+        return p_id;
+    end if;
+    -- Otra petición de la misma cuenta la creó a la vez: vale esa
+    select r.id into v_id from public.game_runs r where r.user_id = p_user and r.game = p_game and r.day = p_day;
+    return v_id;
 end;
 $$;
 
--- La partida ({game, step, state}) o null si no existe o es de hace más de un día
+-- La partida ({game, step, state, user}) o null si no existe o es de hace más de un día
 create or replace function public.game_run_get(p_secret text, p_id uuid) returns jsonb
 language plpgsql
 security definer
@@ -102,7 +127,7 @@ declare
     v_run jsonb;
 begin
     perform private.gm_check_secret(p_secret);
-    select jsonb_build_object('game', r.game, 'step', r.step, 'state', r.state) into v_run
+    select jsonb_build_object('game', r.game, 'step', r.step, 'state', r.state, 'user', r.user_id) into v_run
       from public.game_runs r
      where r.id = p_id and r.created_at > now() - interval '1 day';
     return v_run;
@@ -135,10 +160,10 @@ begin
 end;
 $$;
 
-revoke all on function public.game_run_create(text, uuid, text, date, jsonb) from public;
+revoke all on function public.game_run_create(text, uuid, text, date, jsonb, uuid) from public;
 revoke all on function public.game_run_get(text, uuid) from public;
 revoke all on function public.game_run_advance(text, uuid, integer, jsonb, integer, integer, boolean) from public;
-grant execute on function public.game_run_create(text, uuid, text, date, jsonb) to anon, authenticated;
+grant execute on function public.game_run_create(text, uuid, text, date, jsonb, uuid) to anon, authenticated;
 grant execute on function public.game_run_get(text, uuid) to anon, authenticated;
 grant execute on function public.game_run_advance(text, uuid, integer, jsonb, integer, integer, boolean) to anon, authenticated;
 

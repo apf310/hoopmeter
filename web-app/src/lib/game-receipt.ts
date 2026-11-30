@@ -6,6 +6,8 @@
 // Formato: "r1.<datos en base64url>.<HMAC-SHA256 en base64url>". El mismo resultado da siempre el mismo recibo, así que
 // volver a pedir una partida acabada no crea recibos nuevos. Cada partida vale una sola vez en todo Hoopmeter: lo
 // comprueba `account_claim` (`cuentas.sql`) con el número de partida.
+// Tarea 8.6: si la partida se empezó con la sesión abierta, el recibo lleva la cuenta (`user`): solo esas puntúan en el
+// ranking, y solo en esa cuenta.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { CHALLENGES, isMarksRow, RECEIPT_MAX_LENGTH, type ChallengeId } from "./games.ts";
 
@@ -25,15 +27,18 @@ export type Receipt = {
   /** Tiempo de respuesta medido en el servidor (solo ¿Más o menos?; 0 en los demás). */
   ms: number;
   rows: string[];
+  /** La cuenta con la que se empezó la partida (Tarea 8.6); falta si se jugó sin sesión. */
+  user?: string;
 };
 
 const maxPoints = new Map(CHALLENGES.map((c) => [c.id, c.maxPoints]));
 
 export function isReceipt(value: unknown): value is Receipt {
   if (!value || typeof value !== "object") return false;
-  const { run, game, day, points, ms, rows } = value as Record<string, unknown>;
+  const { run, game, day, points, ms, rows, user } = value as Record<string, unknown>;
   const max = maxPoints.get(game as ChallengeId);
   return (
+    (user === undefined || (typeof user === "string" && UUID.test(user))) &&
     typeof run === "string" &&
     UUID.test(run) &&
     max !== undefined &&
@@ -55,8 +60,8 @@ const sign = (data: string, key: Buffer) => createHmac("sha256", key).update(`${
 
 /** Firma un resultado con la clave dada. */
 export function signReceipt(receipt: Receipt, key: Buffer): string {
-  const { run, game, day, points, ms, rows } = receipt;
-  const data = Buffer.from(JSON.stringify({ run, game, day, points, ms, rows })).toString("base64url");
+  const { run, game, day, points, ms, rows, user } = receipt;
+  const data = Buffer.from(JSON.stringify({ run, game, day, points, ms, rows, ...(user ? { user } : {}) })).toString("base64url");
   return `${VERSION}.${data}.${sign(data, key)}`;
 }
 
@@ -92,14 +97,14 @@ export function receiptKey(): Buffer | null {
 
 /**
  * El resumen de una partida acabada con su recibo (sin la clave, sin él: el resultado se queda en el dispositivo).
- * Lo llaman los almacenes de cada reto al devolver una partida acabada.
+ * Lo llaman los almacenes de cada reto al devolver una partida acabada; `user` = la cuenta con la que se empezó.
  */
 export function withReceipt<S extends { points: number; rows: string[] }>(
   summary: S,
-  { run, game, day, ms = 0 }: { run: string; game: ChallengeId; day: string; ms?: number }
+  { run, game, day, ms = 0, user = null }: { run: string; game: ChallengeId; day: string; ms?: number; user?: string | null }
 ): S & { receipt?: string } {
   const key = receiptKey();
   if (!key) return summary;
-  const receipt: Receipt = { run, game, day, points: summary.points, ms: Math.max(0, Math.round(ms)), rows: summary.rows };
+  const receipt: Receipt = { run, game, day, points: summary.points, ms: Math.max(0, Math.round(ms)), rows: summary.rows, ...(user ? { user } : {}) };
   return isReceipt(receipt) ? { ...summary, receipt: signReceipt(receipt, key) } : summary;
 }

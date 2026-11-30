@@ -87,9 +87,9 @@ const runs = createRunStore<AdivinaRun>(GAME, {
 
 export type StoredView = { run: string; view: RunView; puzzle: DayPuzzle };
 
-/** Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5). */
+/** Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5); con la cuenta si se empezó con sesión (8.6). */
 const signed = (run: string, view: RunView): RunView =>
-  view.summary ? { ...view, summary: withReceipt(view.summary, { run, game: GAME, day: view.day }) } : view;
+  view.summary ? { ...view, summary: withReceipt(view.summary, { run, game: GAME, day: view.day, user: runs.userOf(run) }) } : view;
 
 /** Una partida guardada con lo que se ve de ella; null si ya no existe. */
 export async function getRun(id: string): Promise<StoredView | null> {
@@ -105,12 +105,15 @@ export type GuessResult = StoredView | { error: GuessError | "not-found" | "conf
  * Intento `index` diciendo `playerId`. Sin partida (`run` null), la empieza con la foto de `day`, que tiene que ser la
  * de hoy: el jugador cambia a las 7:00 y quien tenía la página abierta desde antes ve el radar de ayer.
  */
-export async function guess(run: string | null, day: string, index: number, playerId: number): Promise<GuessResult> {
+export async function guess(run: string | null, day: string, index: number, playerId: number, user: string | null = null): Promise<GuessResult> {
   let id = run;
   if (id === null) {
     if (index !== 0) return { error: "not-found" };
     const puzzle = await getPuzzle(day);
-    id = await runs.create(newRun(puzzle));
+    const created = await runs.create(newRun(puzzle), user);
+    id = created.id;
+    // Con sesión, la de hoy de esta cuenta (empezada en otro dispositivo, Tarea 8.6): se sigue en ella, sin esta jugada
+    if (created.existing) return (await getRun(id)) ?? { error: "not-found" };
   }
   // Solo hace falta su día: si la memoria va por detrás, `play` la pone al día
   const state = await runs.get(id, { fresh: false });

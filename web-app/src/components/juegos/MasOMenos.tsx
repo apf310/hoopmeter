@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { ArrowLeft, Check, ChevronDown, ChevronUp, Infinity as InfinityIcon, ListChecks, RotateCcw, ShieldCheck, Timer, X } from "lucide-react";
 import { PlayerPhoto } from "@/components/players/PlayerPhoto";
 import { CHALLENGE_HOUR, challengeTitle, formatCountdown, playedDays, resultsOfDay, streakOf, type ChallengeResult } from "@/lib/games";
+import { sessionHeaders } from "@/lib/account-store";
 import { recordEndless, recordResult, useChallengeClock, useGamesProgress } from "@/lib/games-store";
 import {
   ANSWER_MS,
@@ -84,8 +85,8 @@ class ApiError extends Error {
   }
 }
 
-async function api<T>(input: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, { ...init, cache: "no-store", headers: { "Content-Type": "application/json" } });
+async function api<T>(input: string, init?: RequestInit & { headers?: Record<string, string> }): Promise<T> {
+  const response = await fetch(input, { ...init, cache: "no-store", headers: { "Content-Type": "application/json", ...init?.headers } });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) throw new ApiError(data.error ?? "No se ha podido conectar.", response.status);
   return data;
@@ -164,11 +165,26 @@ export function MasOMenos() {
   function startDay() {
     reset({ kind: "loading", mode: "dia" });
     const id = session.current;
-    api<{ run: string; day: string; question: AskedQuestion }>(API, { method: "POST", body: JSON.stringify({ action: "start" }) })
+    // Con la sesión, la partida es de la cuenta (puntúa en el ranking, Tarea 8.6) y solo hay una al día: si ya la tenía,
+    // sigue en ella (la pregunta que estaba en pantalla cuenta como fallo) o llega su resultado
+    sessionHeaders()
+      .then((headers) =>
+        api<{ run: string; day: string; question: AskedQuestion | null; hits?: number; summary?: RunSummary | null }>(API, {
+          method: "POST",
+          body: JSON.stringify({ action: "start" }),
+          headers,
+        })
+      )
       .then((data) => {
         if (id !== session.current) return;
         run.current = { id: data.run, day: data.day };
-        setScreen({ kind: "play", play: newPlay("dia", data.question, 0) });
+        if (data.summary) {
+          recordResult({ day: data.day, game: GAME_ID, points: data.summary.points, rows: data.summary.rows, receipt: data.summary.receipt });
+          setScreen({ kind: "day-done", day: data.day, summary: data.summary, log: [] });
+          return;
+        }
+        if (!data.question) throw new ApiError("No se ha podido conectar.", 500);
+        setScreen({ kind: "play", play: newPlay("dia", data.question, data.hits ?? 0) });
       })
       .catch((error) => id === session.current && setScreen({ kind: "error", mode: "dia", message: errorText(error) }));
   }

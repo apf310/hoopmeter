@@ -4,7 +4,23 @@
 // falla, siguen en la memoria de la instancia y el juego nunca deja de funcionar.
 import { withReceipt } from "./game-receipt";
 import { createRunStore } from "./game-runs";
-import { answerRun, isRunState, runSummary, isFinished, buildPool, type AnswerOutcome, type Choice, type Pool, type RunState, type TeamTag } from "./mas-o-menos";
+import {
+  answerRun,
+  buildPool,
+  currentQuestion,
+  hitsOf,
+  isFinished,
+  isRunState,
+  resumeRun,
+  runSummary,
+  type AnswerOutcome,
+  type AskedQuestion,
+  type Choice,
+  type Pool,
+  type RunState,
+  type RunSummary,
+  type TeamTag,
+} from "./mas-o-menos";
 import { getExplorerSeasons, getPlayerExplorer, getTeams } from "./queries";
 import { teamAccent, teamBackdrop } from "./team-colors";
 
@@ -49,8 +65,39 @@ const runs = createRunStore<RunState>(GAME, {
   },
 });
 
-/** Guarda una partida nueva y devuelve su id. */
-export const createRun = (state: RunState): Promise<string> => runs.create(state);
+export type StartResult = {
+  run: string;
+  day: string;
+  /** La que toca (null si ya acabó). */
+  question: AskedQuestion | null;
+  /** Aciertos hasta ahora (al seguir una partida cortada). */
+  hits: number;
+  /** Ya acabada (con su recibo): la de hoy de esta cuenta. */
+  summary: RunSummary | null;
+  /** Era la partida de hoy de esta cuenta, que se había cortado. */
+  resumed: boolean;
+};
+
+const summaryOf = (id: string, state: RunState): RunSummary | null => {
+  if (!isFinished(state)) return null;
+  const summary = runSummary(state);
+  // Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5); con la cuenta si se empezó con sesión (8.6)
+  return withReceipt(summary, { run: id, game: GAME, day: state.day, ms: summary.ms, user: runs.userOf(id) });
+};
+
+/**
+ * Empieza la partida del día. Con sesión (`user`), cada cuenta tiene una sola: si ya la tenía, sigue en ella (la pregunta
+ * que estaba en pantalla cuenta como fallo: `resumeRun`) o, si ya acabó, devuelve su resultado.
+ */
+export async function startRun(state: RunState, user: string | null, now: number): Promise<StartResult> {
+  const { id, existing } = await runs.create(state, user);
+  if (!existing) return { run: id, day: state.day, question: currentQuestion(state), hits: 0, summary: null, resumed: false };
+  const result = await runs.play(id, (s) => ({ ...resumeRun(s, now), outcome: null }));
+  if ("error" in result) throw new Error(`partida de la cuenta sin seguir: ${result.error}`);
+  const stored = await runs.get(id, { fresh: false });
+  if (!stored) throw new Error("partida de la cuenta sin leer");
+  return { run: id, day: stored.day, question: currentQuestion(stored), hits: hitsOf(stored), summary: summaryOf(id, stored), resumed: true };
+}
 
 export type AnswerResult = { outcome: AnswerOutcome } | { error: "not-found" | "out-of-order" };
 
@@ -66,8 +113,8 @@ export async function answerStoredRun(id: string, index: number, choice: Choice 
   });
   if ("outcome" in result) {
     const { summary } = result.outcome;
-    // Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5)
-    return summary ? { outcome: { ...result.outcome, summary: withReceipt(summary, { run: id, game: GAME, day, ms: summary.ms }) } } : result;
+    // Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5); con la cuenta si se empezó con sesión (8.6)
+    return summary ? { outcome: { ...result.outcome, summary: withReceipt(summary, { run: id, game: GAME, day, ms: summary.ms, user: runs.userOf(id) }) } } : result;
   }
   return { error: result.error === "not-found" ? "not-found" : "out-of-order" };
 }

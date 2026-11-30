@@ -120,6 +120,26 @@ async function endLocalSession() {
   }
 }
 
+/**
+ * La sesión para empezar un reto (Tarea 8.6): con ella la partida es de la cuenta y puntúa en el ranking. Sin sesión
+ * guardada no descarga nada; si algo falla, se juega sin ella (no puntúa, pero se juega).
+ */
+export async function sessionHeaders(): Promise<Record<string, string>> {
+  if (!hasStoredSession()) return {};
+  try {
+    const session = await currentSession();
+    return session ? { Authorization: `Bearer ${session.access_token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Para las llamadas del ranking y las ligas: el token de la sesión, o null sin ella. */
+export async function sessionToken(): Promise<string | null> {
+  const headers = await sessionHeaders();
+  return headers.Authorization?.slice("Bearer ".length) ?? null;
+}
+
 async function call<T>(method: "GET" | "POST" | "DELETE", body?: Record<string, unknown>): Promise<T> {
   const session = await currentSession();
   if (!session) throw new AccountError("Tu sesión ha caducado: vuelve a entrar.", 401, "session");

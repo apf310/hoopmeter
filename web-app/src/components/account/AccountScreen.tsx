@@ -143,8 +143,8 @@ function SignedOut({ notice, back }: { notice?: string; back: string | null }) {
         <Benefit icon={Star} title="Tus favoritos, contigo">
           Marca un equipo en el móvil y la portada del ordenador ya sale con sus partidos primero.
         </Benefit>
-        <Benefit icon={Medal} title="Clasificación y premios">
-          Con tu alias, para competir con todo Hoopmeter y con tus amigos. Llegan muy pronto.
+        <Benefit icon={Medal} title="Ranking y ligas">
+          Con tu alias, compite con todo Hoopmeter y crea ligas con tus amigos. Cuenta lo que juegues con la sesión abierta.
         </Benefit>
       </section>
       <section className="border-b border-slate-800 px-4 py-5 md:px-8">
@@ -259,7 +259,7 @@ function ChooseAlias({ email }: { email: string | null }) {
               setError(null);
             }}
             problem={check.ok ? null : check.message}
-            hint="Es lo único tuyo que verá la gente (en las clasificaciones). Puedes cambiarlo una vez por semana."
+            hint="Es lo único tuyo que verá la gente (en el ranking y en tus ligas). Puedes cambiarlo una vez por semana."
           />
           <label className="mt-3 flex max-w-md cursor-pointer items-start gap-3 text-sm text-slate-200">
             <input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-orange-500" />

@@ -4,8 +4,10 @@
 //   POST {action: "guess", run|null, day, index, player}  → {run, view}: sin partida, la empieza con ese intento
 //   POST {action: "teams", run|null, day, index}          → {run, view}: ver sus equipos (la mitad de los puntos)
 // El jugador del día solo sale en `view.answer` al acabar; sus equipos, en `view.teams` al verlos. La IP solo cuenta
-// peticiones en memoria durante un minuto: nunca se guarda.
+// peticiones en memoria durante un minuto: nunca se guarda. Con la sesión abierta (`Authorization`, Tarea 8.6), la partida
+// es de la cuenta y solo hay una al día: empezar otra devuelve la que ya tenía (sin aplicar la jugada).
 import { connection } from "next/server";
+import { playingUser } from "@/lib/account-server";
 import { cdnHeaders } from "@/lib/cache-window";
 import { MAX_MOVES, publicPuzzle, TEAMS_MOVE } from "@/lib/carrera";
 import { getPuzzle, getRun, move } from "@/lib/carrera-store";
@@ -86,7 +88,8 @@ export async function POST(request: Request) {
 
   try {
     const value = body.action === "teams" ? TEAMS_MOVE : (player as number);
-    const result = await move(run as string | null, day, index as number, value);
+    const user = run === null ? await playingUser(request) : null;
+    const result = await move(run as string | null, day, index as number, value, user);
     if (!("error" in result)) return json({ run: result.run, view: result.view });
     switch (result.error) {
       case "not-found":

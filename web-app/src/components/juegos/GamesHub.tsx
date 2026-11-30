@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { GamesAccountLine } from "@/components/account/AccountLinks";
 import { DIVISION_COLORS, DivisionEmblem } from "./DivisionEmblem";
 import { deltaTone, formatElo, signedElo } from "./EloChange";
+import { RankingLine } from "./RankingBoard";
 import { ShareDayButton } from "./ShareDayButton";
 
 /** Color y dibujo de cada reto: cada juego se reconoce de un vistazo. */
@@ -108,6 +109,7 @@ export function GamesHub() {
         </div>
       </section>
 
+      <RankingLine />
       <GamesAccountLine />
 
       <HowItWorks />

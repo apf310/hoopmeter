@@ -3,10 +3,12 @@
 // La base de datos se fía de lo que le diga la web (con la clave del GM): por eso aquí se comprueba siempre el token de
 // la sesión con Supabase Auth antes de pasar el id del usuario, y los resultados solo llegan con recibo válido.
 import { accountFromRow, resultsFromRows, type AccountView } from "./account";
+import { eloOf, eloSeason } from "./elo";
 import { verifyReceipt, receiptKey, type Receipt } from "./game-receipt";
 import { callGameDb, gameSecret } from "./game-runs";
 import { parseFavorites, type Favorites } from "./favorites";
 import type { ChallengeResult } from "./games";
+import { countsForRanking } from "./ranking";
 import { getSupabase } from "./supabase";
 
 /** Sin la clave del GM (en local) no hay cuentas: la web lo dice y todo sigue funcionando sin ellas. */
@@ -27,10 +29,40 @@ export async function accountUser(request: Request): Promise<string | null> {
   return data.user?.id ?? null;
 }
 
+/**
+ * Quién empieza una partida de un reto (Tarea 8.6): la cuenta si se juega con la sesión abierta (solo esas puntúan en el
+ * ranking), o null sin sesión o con un token que ya no vale. Si Supabase Auth no responde, lanza: mejor un "inténtalo en un
+ * rato" que una partida que no puntúa sin avisar.
+ */
+export async function playingUser(request: Request): Promise<string | null> {
+  if (!accountsEnabled() || !request.headers.has("authorization")) return null;
+  return accountUser(request);
+}
+
 const db = (name: string, args: Record<string, unknown>) => callGameDb(name, { p_secret: gameSecret(), ...args });
 
 export async function getAccount(user: string): Promise<AccountView | null> {
-  return accountFromRow(await db("account_get", { p_user: user }));
+  const row = await db("account_get", { p_user: user });
+  const account = accountFromRow(row);
+  if (account) await keepElo(user, account.results, row as { elo?: unknown; elo_season?: unknown });
+  return account;
+}
+
+/**
+ * El ELO de la cuenta lo calcula el servidor con sus propios resultados (y el par que tenían al apuntarlos), igual que el
+ * dispositivo, y lo guarda con la temporada de su último reto: el ranking enseña la división de cada uno (Tarea 8.6).
+ * Nunca hace fallar la petición: si no se guarda, se guarda la próxima vez.
+ */
+async function keepElo(user: string, results: readonly ChallengeResult[], stored?: { elo?: unknown; elo_season?: unknown }) {
+  const { elo } = eloOf(results);
+  const last = results.reduce((max, r) => (r.day > max ? r.day : max), "");
+  const season = last ? eloSeason(last) : null;
+  if (stored && stored.elo === elo && (stored.elo_season ?? null) === season) return;
+  try {
+    await db("account_set_elo", { p_user: user, p_elo: elo, p_season: season });
+  } catch (error) {
+    console.error("[cuenta] ELO sin guardar:", error instanceof Error ? error.message : error);
+  }
 }
 
 export async function createAccount(user: string, alias: string, key: string): Promise<"ok" | "taken" | "exists"> {
@@ -52,8 +84,9 @@ export const MAX_CLAIM = 500;
 /**
  * Apunta en la cuenta los resultados de los recibos buenos (los demás no cuentan) y devuelve todos los de la cuenta.
  * Un recibo repetido, de una partida ya apuntada en otra cuenta o de un reto que ya tenía resultado ese día no cambia nada.
+ * Puntúan en el ranking los de partidas empezadas con la sesión de esta cuenta que llegan a tiempo (`countsForRanking`).
  */
-export async function claimResults(user: string, tokens: readonly unknown[]): Promise<ChallengeResult[]> {
+export async function claimResults(user: string, tokens: readonly unknown[], now = Date.now()): Promise<ChallengeResult[]> {
   const key = receiptKey();
   const seen = new Set<string>();
   const valid: Receipt[] = [];
@@ -63,8 +96,18 @@ export async function claimResults(user: string, tokens: readonly unknown[]): Pr
     seen.add(receipt.run);
     valid.push(receipt);
   }
-  const rows = valid.map((r) => ({ game: r.game, day: r.day, points: r.points, total_ms: r.ms, rows: r.rows, run_id: r.run }));
-  return resultsFromRows(await db("account_claim", { p_user: user, p_results: rows }));
+  const rows = valid.map((r) => ({
+    game: r.game,
+    day: r.day,
+    points: r.points,
+    total_ms: r.ms,
+    rows: r.rows,
+    run_id: r.run,
+    ranked: countsForRanking({ receiptUser: r.user, user, day: r.day, at: now }),
+  }));
+  const results = resultsFromRows(await db("account_claim", { p_user: user, p_results: rows }));
+  if (rows.length > 0) await keepElo(user, results);
+  return results;
 }
 
 /** Guarda los favoritos si son más recientes que los de la cuenta; devuelve los que valen. */

@@ -1,4 +1,5 @@
 // Llamadas a los retos que se juegan con calma (Adivina el jugador y Carrera oculta): errores con su código y texto.
+import { sessionHeaders } from "@/lib/account-store";
 
 export class ApiError extends Error {
   constructor(
@@ -10,16 +11,22 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(input: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, { ...init, headers: { "Content-Type": "application/json" } });
+export async function api<T>(input: string, init?: RequestInit & { session?: boolean }): Promise<T> {
+  const { session, ...rest } = init ?? {};
+  // Con sesión (al empezar una partida, Tarea 8.6), la partida es de la cuenta y puntúa en el ranking
+  const auth = session ? await sessionHeaders() : {};
+  const response = await fetch(input, { ...rest, headers: { "Content-Type": "application/json", ...auth } });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string; code?: string };
   if (!response.ok) throw new ApiError(data.error ?? "No se ha podido conectar.", response.status, data.code ?? null);
   return data;
 }
 
-/** Una jugada, con un reintento si falla la red (reenviarla nunca cuenta dos veces: lo comprueba el servidor). */
+/**
+ * Una jugada, con un reintento si falla la red (reenviarla nunca cuenta dos veces: lo comprueba el servidor). La primera
+ * (sin partida) lleva la sesión: con ella, si la cuenta ya tenía la de hoy, el servidor devuelve esa.
+ */
 export async function postMove<T>(url: string, body: { run: string | null } & Record<string, unknown>): Promise<T> {
-  const init = { method: "POST", cache: "no-store" as const, body: JSON.stringify(body) };
+  const init = { method: "POST", cache: "no-store" as const, body: JSON.stringify(body), session: body.run === null };
   try {
     return await api<T>(url, init);
   } catch (error) {

@@ -166,6 +166,11 @@ export type ChallengeResult = {
    * fiarse de estos puntos. Se quita al mandarlo a la cuenta. Falta si se jugó sin la clave del servidor (en local).
    */
   receipt?: string;
+  /**
+   * Puntúa en el ranking (Tarea 8.6): lo dice la cuenta (partida empezada con la sesión abierta y apuntada a tiempo).
+   * Falta en lo que solo está en el dispositivo.
+   */
+  ranked?: true;
 };
 
 /** La partida de hoy de un reto que se juega con calma (Adivina, Carrera oculta): solo su número, para seguirla al volver. */
@@ -220,8 +225,16 @@ function sanitizeResult(value: unknown): ChallengeResult | null {
   if (!isDay(day) || !challenge) return null;
   if (typeof points !== "number" || !Number.isInteger(points) || points < 0 || points > challenge.maxPoints) return null;
   const cleanRows = Array.isArray(rows) ? rows.filter(isMarksRow).slice(0, MAX_ROWS) : [];
-  const { par, receipt } = value as { par?: unknown; receipt?: unknown };
-  return { day, game: challenge.id, points, rows: cleanRows, ...(isPar(par) ? { par } : {}), ...(isReceiptToken(receipt) ? { receipt } : {}) };
+  const { par, receipt, ranked } = value as { par?: unknown; receipt?: unknown; ranked?: unknown };
+  return {
+    day,
+    game: challenge.id,
+    points,
+    rows: cleanRows,
+    ...(isPar(par) ? { par } : {}),
+    ...(isReceiptToken(receipt) ? { receipt } : {}),
+    ...(ranked === true ? { ranked: true as const } : {}),
+  };
 }
 
 const isPar = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0 && value < 1;

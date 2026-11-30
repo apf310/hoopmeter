@@ -44,8 +44,21 @@ describe("recibos · firma", () => {
   });
 
   it("ni firmados valen datos imposibles", () => {
-    for (const bad of [{ points: 61 }, { game: "adivina", points: 21 }, { points: -1 }, { points: 1.5 }, { rows: ["ooz"] }, { day: "ayer" }]) {
+    for (const bad of [{ points: 61 }, { game: "adivina", points: 21 }, { points: -1 }, { points: 1.5 }, { rows: ["ooz"] }, { day: "ayer" }, { user: "yo" }]) {
       assert.equal(verifyReceipt(signReceipt({ ...receipt, ...bad } as Receipt, key), key), null, JSON.stringify(bad));
+    }
+  });
+
+  it("la partida empezada con sesión lleva la cuenta, y cambiarla rompe la firma (Tarea 8.6)", () => {
+    const user = "6f1d7a52-3c1e-4b8a-9d2f-0a1b2c3d4e5f";
+    const token = signReceipt({ ...receipt, user }, key);
+    assert.deepEqual(verifyReceipt(token, key), { ...receipt, user });
+    // Sin sesión, el de siempre (los recibos de la 8.5 siguen valiendo)
+    assert.equal(verifyReceipt(signReceipt(receipt, key), key)?.user, undefined);
+    const [version, , signature] = token.split(".");
+    for (const change of [{ user: "0c9e8d7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f" }, { user: undefined }]) {
+      const data = Buffer.from(JSON.stringify({ ...receipt, ...change })).toString("base64url");
+      assert.equal(verifyReceipt(`${version}.${data}.${signature}`, key), null, JSON.stringify(change));
     }
   });
 });

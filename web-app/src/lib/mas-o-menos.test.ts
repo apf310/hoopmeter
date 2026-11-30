@@ -16,12 +16,14 @@ import {
   formatSeconds,
   formatValue,
   GRACE_MS,
+  hitsOf,
   isRunState,
   levelOf,
   newRun,
   POINTS_PER_HIT,
   questionText,
   REVEAL_MS,
+  resumeRun,
   seededRng,
   type Category,
   type PoolRow,
@@ -216,6 +218,26 @@ describe("answerRun · todo lo decide el servidor", () => {
     assert.deepEqual(outcome!.summary, { points: 58, hits: 29, total: 30, ms: 90_000, rows: ["ooooxooooo", "oooooooooo", "oooooooooo"] });
     assert.equal(answerRun(state, 30, "mas", now + 1_000), null);
     assert.equal(currentQuestion(state), null);
+  });
+
+  it("seguir una partida cortada (Tarea 8.6): la pregunta que estaba en pantalla es fallo y la siguiente, con su reloj entero", () => {
+    const first = answerRun(start, 0, right(start), T0 + 2_000)!.state;
+    // Se corta con la segunda en pantalla y vuelve a los 5 minutos
+    const back = T0 + 5 * 60_000;
+    const resumed = resumeRun(first, back);
+    assert.equal(resumed.changed, true);
+    assert.equal(resumed.state.answers.length, 2);
+    assert.equal(resumed.state.answers[1].hit, false);
+    assert.equal(resumed.state.askedAt, back);
+    assert.equal(hitsOf(resumed.state), 1);
+    assert.equal(currentQuestion(resumed.state)?.index, 2);
+    // Aunque vuelva al momento: verla, salir y volver nunca da otra oportunidad
+    assert.equal(resumeRun(first, first.askedAt + 1).state.answers.length, 2);
+    // En la pausa entre preguntas (aún no se veía), nada cambia; acabada, tampoco
+    assert.equal(resumeRun(first, first.askedAt - 100).changed, false);
+    let done = start;
+    for (let i = 0; i < DAILY_QUESTIONS; i++) done = answerRun(done, i, right(done), done.askedAt + 1_000)!.state;
+    assert.equal(resumeRun(done, done.askedAt + 60_000).changed, false);
   });
 
   it("el tope del reto coincide con el de /juegos", () => {

@@ -1,7 +1,7 @@
 -- =============================================================
 -- Tarea 8.5: cuentas (Supabase Auth con Google): alias, favoritos y resultados de los juegos.
 -- Ejecutar en Supabase > SQL Editor DESPUÉS de gm.sql y juegos.sql (usa `private.gm_check_secret` y
--- `private.game_par_stats`). Volver a ejecutarlo no rompe nada.
+-- `private.game_par_stats`), y antes de ranking.sql (Tarea 8.6). Volver a ejecutarlo no rompe nada.
 --
 -- Quién es cada uno lo dice Supabase Auth (`auth.users`: el id y el email que da Google). Aquí solo va lo de la app: el
 -- alias, los favoritos y los resultados. Las dos tablas son PRIVADAS (RLS sin policy) y las funciones piden la clave del
@@ -11,6 +11,9 @@
 -- Los puntos nunca los dice el cliente: cada resultado llega con el recibo que firmó el servidor del reto al acabar la
 -- partida (`lib/game-receipt.ts`), la web lo comprueba y solo entonces llama a `account_claim`. Cada partida vale una vez
 -- en todo Hoopmeter (`run_id` único) y cada reto cuenta una vez al día por cuenta (el primero que llega).
+-- Tarea 8.6: un resultado puntúa en el ranking (`ranked`) solo si su partida se empezó con la sesión de esa cuenta y llega
+-- antes de que cierre su día (lo decide la web con el recibo: `countsForRanking`). El ELO de cada cuenta lo calcula la
+-- web con los resultados de aquí y lo guarda con `account_set_elo` (para enseñar la división de cada uno en el ranking).
 --
 -- Borrar la cuenta (`account_delete`) borra el usuario de Auth y, con él, todo lo suyo. Quien entra con Google y no llega
 -- a elegir alias no tiene cuenta: lo que dio Google se borra a los 7 días.
@@ -24,6 +27,8 @@ create table if not exists public.accounts (
     alias_changed_at timestamptz,                    -- último cambio (el primero, al crearla, no cuenta)
     favorites        jsonb not null default '{"teams": [], "players": []}'::jsonb,
     favorites_at     bigint not null default 0,      -- ms del dispositivo que los cambió: gana el cambio más reciente
+    elo              integer not null default 0,     -- ELO tras su último reto (Tarea 8.6, `eloOf` en lib/elo.ts)…
+    elo_season       integer,                        -- …y la temporada de ese reto (la web aplica el reinicio de octubre)
     created_at       timestamptz not null default now(),
     constraint accounts_alias_format check (alias ~ '^[A-Za-zÑñ0-9_]{3,16}$'),
     constraint accounts_alias_key_format check (alias_key ~ '^[a-z0-9_]{3,16}$')
@@ -40,9 +45,17 @@ create table if not exists public.account_results (
     run_id     uuid not null unique,                 -- la partida del recibo: vale una sola vez
     par_n      integer,                              -- el par del día al apuntarlo: partidas acabadas…
     par_median real,                                 -- …y su mediana de puntos (`parOf` en lib/elo.ts)
+    ranked     boolean not null default false,       -- puntúa en el ranking (Tarea 8.6): partida con sesión y a tiempo
     claimed_at timestamptz not null default now(),
     primary key (user_id, game, day)
 );
+
+-- Tarea 8.6, en bases de datos con las tablas ya creadas
+alter table public.accounts add column if not exists elo integer not null default 0;
+alter table public.accounts add column if not exists elo_season integer;
+alter table public.account_results add column if not exists ranked boolean not null default false;
+-- El ranking suma por días
+create index if not exists account_results_ranked_day on public.account_results (day, user_id) where ranked;
 
 alter table public.accounts enable row level security;         -- sin policy: nadie las lee ni escribe directamente
 alter table public.account_results enable row level security;
@@ -56,14 +69,15 @@ set search_path = ''
 as $$
     select coalesce(jsonb_agg(jsonb_build_object(
                'day', r.day, 'game', r.game, 'points', r.points, 'rows', to_jsonb(r.rows),
-               'par_n', r.par_n, 'par_median', r.par_median
+               'par_n', r.par_n, 'par_median', r.par_median, 'ranked', r.ranked
            ) order by r.day, r.seq), '[]'::jsonb)
       from public.account_results r
      where r.user_id = p_user;
 $$;
 revoke all on function private.account_results_json(uuid) from public, anon, authenticated;
 
--- La cuenta ({alias, alias_changed_at, created_at, favorites, favorites_at, results}) o null si aún no ha elegido alias
+-- La cuenta ({alias, alias_changed_at, created_at, favorites, favorites_at, elo, elo_season, results}) o null si aún no
+-- ha elegido alias
 create or replace function public.account_get(p_secret text, p_user uuid) returns jsonb
 language plpgsql
 security definer
@@ -76,6 +90,7 @@ begin
     select jsonb_build_object(
                'alias', a.alias, 'alias_changed_at', a.alias_changed_at, 'created_at', a.created_at,
                'favorites', a.favorites, 'favorites_at', a.favorites_at,
+               'elo', a.elo, 'elo_season', a.elo_season,
                'results', private.account_results_json(a.user_id)
            ) into v_account
       from public.accounts a
@@ -153,8 +168,8 @@ begin
 end;
 $$;
 
--- Apunta resultados con recibo ya comprobado por la web ([{game, day, points, total_ms, rows, run_id}], en el orden en que
--- se jugaron). Una partida ya apuntada (en esta cuenta o en otra) o un reto que ya tenía resultado ese día no cambian nada.
+-- Apunta resultados con recibo ya comprobado por la web ([{game, day, points, total_ms, rows, run_id, ranked}], en el orden
+-- en que se jugaron). Una partida ya apuntada (en esta cuenta o en otra) o un reto que ya tenía resultado ese día no cambian nada.
 -- Cada uno se guarda con el par de su día en ese momento. Devuelve todos los resultados de la cuenta.
 create or replace function public.account_claim(p_secret text, p_user uuid, p_results jsonb) returns jsonb
 language plpgsql
@@ -170,9 +185,9 @@ begin
         raise exception 'Sin cuenta';
     end if;
 
-    insert into public.account_results (user_id, game, day, points, total_ms, rows, run_id, par_n, par_median)
+    insert into public.account_results (user_id, game, day, points, total_ms, rows, run_id, par_n, par_median, ranked)
         select p_user, x.game, x.day, x.points, x.total_ms, x.rows, x.run_id,
-               (s.stats ->> 'n')::integer, (s.stats ->> 'median')::real
+               (s.stats ->> 'n')::integer, (s.stats ->> 'median')::real, x.ranked
           from (
             select e.value ->> 'game' as game,
                    (e.value ->> 'day')::date as day,
@@ -180,6 +195,7 @@ begin
                    coalesce((e.value ->> 'total_ms')::integer, 0) as total_ms,
                    coalesce(array(select jsonb_array_elements_text(e.value -> 'rows')), '{}') as rows,
                    (e.value ->> 'run_id')::uuid as run_id,
+                   coalesce((e.value ->> 'ranked')::boolean, false) as ranked,
                    e.ord
               from jsonb_array_elements(p_results) with ordinality as e(value, ord)
           ) x
@@ -215,7 +231,23 @@ begin
 end;
 $$;
 
--- Borra la cuenta: sus resultados, su alias, sus favoritos y el usuario de Auth (el id y el email de Google)
+-- El ELO de la cuenta, calculado por la web con sus resultados (Tarea 8.6)
+create or replace function public.account_set_elo(p_secret text, p_user uuid, p_elo integer, p_season integer) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.gm_check_secret(p_secret);
+    if p_elo is null or p_elo < 0 or p_elo > 100000 or (p_season is not null and (p_season < 2000 or p_season > 3000)) then
+        raise exception 'ELO no válido';
+    end if;
+    update public.accounts set elo = p_elo, elo_season = p_season where user_id = p_user;
+end;
+$$;
+
+-- Borra la cuenta: sus resultados, su alias, sus favoritos, sus ligas (en cascada) y el usuario de Auth (el id y el
+-- email de Google). Sus partidas de hoy dejan de ser suyas.
 create or replace function public.account_delete(p_secret text, p_user uuid) returns void
 language plpgsql
 security definer
@@ -225,6 +257,7 @@ begin
     perform private.gm_check_secret(p_secret);
     delete from public.account_results where user_id = p_user;
     delete from public.accounts where user_id = p_user;
+    update public.game_runs set user_id = null where user_id = p_user;
     delete from auth.users where id = p_user;
 end;
 $$;
@@ -234,12 +267,14 @@ revoke all on function public.account_create(text, uuid, text, text) from public
 revoke all on function public.account_rename(text, uuid, text, text) from public;
 revoke all on function public.account_claim(text, uuid, jsonb) from public;
 revoke all on function public.account_favorites(text, uuid, jsonb, bigint) from public;
+revoke all on function public.account_set_elo(text, uuid, integer, integer) from public;
 revoke all on function public.account_delete(text, uuid) from public;
 grant execute on function public.account_get(text, uuid) to anon, authenticated;
 grant execute on function public.account_create(text, uuid, text, text) to anon, authenticated;
 grant execute on function public.account_rename(text, uuid, text, text) to anon, authenticated;
 grant execute on function public.account_claim(text, uuid, jsonb) to anon, authenticated;
 grant execute on function public.account_favorites(text, uuid, jsonb, bigint) to anon, authenticated;
+grant execute on function public.account_set_elo(text, uuid, integer, integer) to anon, authenticated;
 grant execute on function public.account_delete(text, uuid) to anon, authenticated;
 
 -- Cuentas y retos jugados:

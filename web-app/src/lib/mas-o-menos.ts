@@ -326,6 +326,22 @@ export function answerRun(state: RunState, index: number, choice: Choice | null,
   return { state: next, outcome: outcomeOf(next, index), changed: true };
 }
 
+/**
+ * Seguir una partida que se cortó (Tarea 8.6: con sesión, volver a empezar devuelve la de la cuenta). La pregunta que ya
+ * estaba en pantalla cuenta como fallo: así nadie puede verla, salir, buscar la cifra y volver con el reloj a cero. La
+ * siguiente empieza con su reloj entero. Si aún no se veía (pausa entre preguntas) o ya acabó, no cambia nada.
+ */
+export function resumeRun(state: RunState, now: number): { state: RunState; changed: boolean } {
+  if (isFinished(state) || now <= state.askedAt) return { state, changed: false };
+  const answered = answerRun(state, state.answers.length, null, now);
+  if (!answered) return { state, changed: false };
+  // La siguiente, ya: sin la pausa de enseñar la cifra (no se enseña)
+  return { state: { ...answered.state, askedAt: now }, changed: true };
+}
+
+/** Aciertos hasta ahora. */
+export const hitsOf = (state: RunState): number => state.answers.filter((a) => a.hit).length;
+
 export const parseChoice = (value: unknown): Choice | null | undefined =>
   value === "mas" || value === "menos" ? value : value === null ? null : undefined;
 

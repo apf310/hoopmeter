@@ -6,6 +6,7 @@ import { ACCOUNT_STORAGE_KEY, ACCOUNT_VERIFIER_KEY } from "./account.ts";
 import { FAVORITES_COOKIE, FAVORITES_STORAGE_KEY } from "./favorites.ts";
 import { GAMES_STORAGE_KEY } from "./games.ts";
 import { PUSH_STORAGE_KEY } from "./push.ts";
+import { LEAGUE_INVITE_KEY } from "./ranking.ts";
 import { RECENT_SEARCH_KEY } from "./search.ts";
 import { DEFERRED_POSITION_PREFIX } from "./deferred-position.ts";
 import { SPOILER_STORAGE_KEY } from "./spoilers.ts";
@@ -102,6 +103,13 @@ export const DEVICE_DATA: readonly DeviceItem[] = [
     what: "Un código de un solo uso mientras entras con Google, para que nadie más pueda usar la vuelta de Google.",
     lasts: "Hasta acabar de entrar (unos segundos).",
     clearable: true,
+  },
+  {
+    key: LEAGUE_INVITE_KEY,
+    where: "sessionStorage",
+    what: "Solo si abres la invitación a una liga sin haber entrado en tu cuenta: su código, para llevarte a ella al volver de Google.",
+    lasts: "Hasta entrar en la liga o cerrar la pestaña o la app.",
+    clearable: false,
   },
   {
     key: PUSH_STORAGE_KEY,

@@ -18,6 +18,7 @@ const WHERE_LABEL = { cookie: "Cookie", localStorage: "Almacenamiento local", se
  * guarda (publicidad, un proveedor nuevo), se cambia este texto y `LEGAL_UPDATED` en `lib/legal.ts`.
  * Tarea 6.27: estadísticas de visitas (Vercel Web Analytics, sin cookies) y errores en `app_errors` (sin IP).
  * Tarea 8.5: cuentas con Google (`cuentas.sql`), recibos de los juegos y borrar la cuenta.
+ * Tarea 8.6: ranking y ligas privadas (`ranking.sql`): qué ve la gente de cada cuenta y la partida con sesión.
  */
 export default function PrivacyPage() {
   return (
@@ -26,8 +27,8 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong>La cuenta es opcional:</strong> sin ella no te pedimos nombre, email ni teléfono y no sabemos quién eres.
-            Si la creas (con Google), guardamos tu email, tu alias, tus resultados de los juegos y tus favoritos, y la puedes
-            borrar cuando quieras.
+            Si la creas (con Google), guardamos tu email, tu alias, tus resultados de los juegos, tus ligas y tus favoritos, y
+            la puedes borrar cuando quieras. En el ranking la gente ve tu alias, nunca tu email, tu nombre ni tu foto.
           </li>
           <li>
             <strong>Sin publicidad y sin cookies de terceros.</strong> No vendemos ni cedemos datos.
@@ -87,7 +88,9 @@ export default function PrivacyPage() {
           <strong>Juegos.</strong> Para que nadie pueda hacer trampas, los retos los pone y los corrige nuestro servidor: cada
           partida (en ¿Más o menos?, sus preguntas, tus respuestas y lo que tardas en cada una; en Adivina el jugador y
           Carrera oculta, los jugadores que dices y, en la segunda, si has visto los equipos) se guarda dos días en nuestra
-          base de datos (Supabase), sin nada que diga quién juega. Al acabar cada reto, el servidor firma tu resultado (un
+          base de datos (Supabase). Sin sesión, sin nada que diga quién juega; si juegas con tu cuenta abierta, la partida se
+          guarda con ella, para que cada reto se juegue una sola vez al día por cuenta (si se corta, sigues donde ibas) y
+          puntúe en el ranking. Al acabar cada reto, el servidor firma tu resultado (un
           «recibo») y la app lo guarda con él: así, si creas una cuenta, tus puntos pasan a ella sin que nadie pueda
           inventárselos. Sin cuenta, tus resultados, tu ELO, tu racha y el número de tus partidas de Adivina y Carrera
           oculta (para seguirlas si cierras la app) se quedan en tu dispositivo; para calcular el ELO, la app solo pide al
@@ -100,8 +103,8 @@ export default function PrivacyPage() {
           guarda lo que Google da al entrar: un identificador, tu email y, si los tienes en Google, tu nombre y tu foto.
           Nosotros solo usamos el email para decirte con qué cuenta has entrado; el nombre y la foto no los usamos ni los
           enseñamos nunca. Además guardamos el alias que eliges, la fecha de alta, tus resultados de los juegos (día, reto,
-          puntos, tiempo de respuesta, los cuadros para compartir y lo que sacó la mitad de la gente ese día) y tus
-          favoritos. Base legal: darte el servicio que pides al crearla (art. 6.1.b del RGPD). Se borra todo al borrar la
+          puntos, tiempo de respuesta, los cuadros para compartir, lo que sacó la mitad de la gente ese día y si puntúa en el
+          ranking), tu ELO, las ligas en las que estás y tus favoritos. Base legal: darte el servicio que pides al crearla (art. 6.1.b del RGPD). Se borra todo al borrar la
           cuenta y, si entras con Google y no llegas a elegir alias, lo que dio Google se borra a los 7 días. Más
           detalles en <a href="#cuentas">Cuentas</a>.
         </p>
@@ -172,8 +175,8 @@ export default function PrivacyPage() {
             <strong>Vercel</strong>: alojamiento de la web y estadísticas de visitas (Web Analytics).
           </li>
           <li>
-            <strong>Supabase</strong>: base de datos y acceso a las cuentas, en la Unión Europea (Fráncfort): cuentas,
-            suscripciones del aviso de la mañana, registro de errores, evaluaciones del GM y partidas de los juegos (estas
+            <strong>Supabase</strong>: base de datos y acceso a las cuentas, en la Unión Europea (Fráncfort): cuentas, ranking
+            y ligas, suscripciones del aviso de la mañana, registro de errores, evaluaciones del GM y partidas de los juegos (estas
             tres, sin datos tuyos).
           </li>
           <li>
@@ -217,9 +220,20 @@ export default function PrivacyPage() {
             dentro de una app). Hace falta tener al menos <strong>{LEGAL.minAge} años</strong>.
           </li>
           <li>
-            Lo que ve la gente es <strong>solo tu alias</strong> (en las clasificaciones, cuando lleguen). Nunca tu email,
-            tu nombre ni tu foto. El alias no puede llevar insultos ni parecer de Hoopmeter, y se puede cambiar una vez por
+            Lo que ve la gente es <strong>tu alias</strong>: en el ranking, con tus puntos, tu puesto y tu división; al tocarlo,
+            tu perfil (tu ELO, tu racha, el mes en que te diste de alta y tu puesto en cada periodo). Nunca tu email, tu
+            nombre ni tu foto. El alias no puede llevar insultos ni parecer de Hoopmeter, y se puede cambiar una vez por
             semana.
+          </li>
+          <li>
+            Solo puntúan en el ranking las partidas que empiezas con la sesión abierta. Lo que jugaste antes de tener cuenta
+            pasa a ella para tu ELO y tu racha, pero no al ranking.
+          </li>
+          <li>
+            <strong>Ligas privadas:</strong> guardamos su nombre, quién la creó y quién está en ella. Solo se entra con su
+            enlace, que lleva un código secreto: no aparecen en ninguna lista y el código no llega a nuestro servidor al abrir
+            el enlace (va detrás de «#»). Quien está en una liga ve los alias y los puntos de los demás. Puedes salir cuando
+            quieras; la liga que se queda sin nadie se borra.
           </li>
           <li>
             Al crearla, lo de este dispositivo pasa a ella: tus favoritos y tus resultados de los juegos que tengan su
@@ -228,7 +242,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             La borras tú mismo desde <Link href="/cuenta">Tu cuenta</Link>: se borran al momento tu alias, tus resultados,
-            tus favoritos de la cuenta y lo que dio Google. Lo de tu dispositivo se queda hasta que lo borres arriba.
+            tu sitio en el ranking y en tus ligas, tus favoritos de la cuenta y lo que dio Google. Lo de tu dispositivo se queda hasta que lo borres arriba.
           </li>
           <li>El nivel de spoilers nunca se guarda en la cuenta: la app sigue abriéndose siempre en «Todo oculto».</li>
         </ul>

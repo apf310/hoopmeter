@@ -2,10 +2,12 @@
 //   GET                                               → {puzzle}: el radar del día y a quién se puede decir (sin pistas)
 //   GET ?run=ID                                       → {puzzle, run, view}: una partida empezada (null si ya no existe)
 //   POST {action: "guess", run|null, day, index, player} → {run, view}: sin partida, la empieza con ese intento
-// El jugador del día solo sale en `view.answer` al acabar. La IP solo cuenta peticiones en memoria durante un minuto:
+// El jugador del día solo sale en `view.answer` al acabar. Con la sesión abierta (`Authorization`, Tarea 8.6), la partida
+// es de la cuenta y solo hay una al día: empezar otra devuelve la que ya tenía (sin aplicar el intento). La IP solo cuenta peticiones en memoria durante un minuto:
 // nunca se guarda.
 import { connection } from "next/server";
 import { publicPuzzle, MAX_GUESSES } from "@/lib/adivina";
+import { playingUser } from "@/lib/account-server";
 import { getPuzzle, getRun, guess } from "@/lib/adivina-store";
 import { cdnHeaders } from "@/lib/cache-window";
 import { challengeDay, nextChallengeAt } from "@/lib/games";
@@ -84,7 +86,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await guess(run as string | null, day, index as number, player as number);
+    const user = run === null ? await playingUser(request) : null;
+    const result = await guess(run as string | null, day, index as number, player as number, user);
     if (!("error" in result)) return json({ run: result.run, view: result.view });
     switch (result.error) {
       case "not-found":

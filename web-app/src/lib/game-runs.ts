@@ -5,6 +5,11 @@
 // una sola llamada a la base de datos por jugada, la que la guarda (y solo si la partida seguía donde estaba: así
 // reenviar una jugada, o mandar dos a la vez desde dos pestañas, nunca cuenta dos veces).
 // Sin la clave, o si Supabase falla, la partida sigue en la memoria de la instancia: el juego nunca deja de funcionar.
+//
+// Con la sesión abierta (Tarea 8.6), la partida se guarda con la cuenta y cada cuenta tiene una sola por reto y día:
+// empezar otra devuelve la que ya tenía (`create` → `existing`). Solo esas puntúan en el ranking (su recibo lleva la
+// cuenta). Si Supabase no responde al crearla, la partida sigue en memoria pero sin cuenta: no puntúa (sin la base de
+// datos no se puede asegurar que sea la única).
 import { randomUUID } from "node:crypto";
 import { getSupabase } from "./supabase";
 
@@ -31,7 +36,10 @@ export type Applied<S, O, E extends string> = { state: S; outcome: O; changed: b
 
 export type PlayResult<O, E extends string> = { outcome: O } | { error: E | "not-found" | "conflict" };
 
-type Entry<S> = { state: S; at: number; shared: boolean };
+/** `user` = la cuenta con la que se empezó (solo si se guardó en la base de datos). */
+type Entry<S> = { state: S; at: number; shared: boolean; user: string | null };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Almacén de las partidas de un reto. `step` = jugadas ya hechas (las respuestas del estado); `score` = lo que se
@@ -43,9 +51,9 @@ export function createRunStore<S extends { day: string; answers: unknown[] }>(
 ) {
   const memory = new Map<string, Entry<S>>();
 
-  function remember(id: string, state: S, shared: boolean) {
+  function remember(id: string, state: S, shared: boolean, user: string | null) {
     memory.delete(id);
-    memory.set(id, { state, shared, at: Date.now() });
+    memory.set(id, { state, shared, user, at: Date.now() });
     if (memory.size > MEMORY_SIZE) memory.delete(memory.keys().next().value!);
   }
 
@@ -61,9 +69,9 @@ export function createRunStore<S extends { day: string; answers: unknown[] }>(
     const key = gameSecret();
     if (!key) return null;
     try {
-      const run = (await callGameDb("game_run_get", { p_secret: key, p_id: id })) as { game?: unknown; state?: unknown } | null;
+      const run = (await callGameDb("game_run_get", { p_secret: key, p_id: id })) as { game?: unknown; state?: unknown; user?: unknown } | null;
       if (!run || (run.game !== undefined && run.game !== game) || !isState(run.state)) return null;
-      remember(id, run.state, true);
+      remember(id, run.state, true, typeof run.user === "string" && UUID.test(run.user) ? run.user : null);
       return recall(id);
     } catch (error) {
       console.error(`[juegos/${game}] partida no leída:`, error instanceof Error ? error.message : error);
@@ -72,7 +80,7 @@ export function createRunStore<S extends { day: string; answers: unknown[] }>(
   }
 
   /** Guarda la jugada `step` solo si la partida seguía ahí. false = otra petición la contestó antes. */
-  async function advance(id: string, step: number, state: S): Promise<boolean> {
+  async function advance(id: string, step: number, state: S, user: string | null): Promise<boolean> {
     const { score: points, totalMs, finished } = score(state);
     try {
       const saved = await callGameDb("game_run_advance", {
@@ -88,31 +96,45 @@ export function createRunStore<S extends { day: string; answers: unknown[] }>(
         memory.delete(id);
         return false;
       }
-      remember(id, state, true);
+      remember(id, state, true, user);
     } catch (error) {
       // Supabase no responde: la partida sigue en esta instancia
       console.error(`[juegos/${game}] jugada solo en esta instancia:`, error instanceof Error ? error.message : error);
-      remember(id, state, false);
+      remember(id, state, false, user);
     }
     return true;
   }
 
   return {
-    /** Guarda una partida nueva y devuelve su id. */
-    async create(state: S): Promise<string> {
+    /**
+     * Guarda una partida nueva y devuelve su id. Con `user` (sesión abierta), si esa cuenta ya tenía una de este reto ese
+     * día, devuelve esa (`existing`) en lugar de crear otra.
+     */
+    async create(state: S, user: string | null = null): Promise<{ id: string; existing: boolean }> {
       const id = randomUUID();
       const key = gameSecret();
-      let shared = false;
       if (key) {
         try {
-          await callGameDb("game_run_create", { p_secret: key, p_id: id, p_game: game, p_day: state.day, p_state: state });
-          shared = true;
+          // Sin sesión, sin `p_user`: así también vale con el `juegos.sql` de antes de la Tarea 8.6
+          const saved = await callGameDb("game_run_create", { p_secret: key, p_id: id, p_game: game, p_day: state.day, p_state: state, ...(user ? { p_user: user } : {}) });
+          if (typeof saved === "string" && saved !== id && UUID.test(saved)) {
+            // La que ya tenía esa cuenta: se trae de la base de datos
+            if (await loadShared(saved)) return { id: saved, existing: true };
+            throw new Error("partida de la cuenta sin leer");
+          }
+          remember(id, state, true, user);
+          return { id, existing: false };
         } catch (error) {
           console.error(`[juegos/${game}] partida solo en esta instancia:`, error instanceof Error ? error.message : error);
         }
       }
-      remember(id, state, shared);
-      return id;
+      remember(id, state, false, null);
+      return { id, existing: false };
+    },
+
+    /** La cuenta con la que se empezó la partida (tras `get` o `play`), o null si se jugó sin sesión. */
+    userOf(id: string): string | null {
+      return recall(id)?.user ?? null;
     },
 
     /**
@@ -145,10 +167,10 @@ export function createRunStore<S extends { day: string; answers: unknown[] }>(
       if (!result.changed) return { outcome: result.outcome };
 
       if (!entry.shared) {
-        remember(id, result.state, false);
+        remember(id, result.state, false, entry.user);
         return { outcome: result.outcome };
       }
-      if (await advance(id, entry.state.answers.length, result.state)) return { outcome: result.outcome };
+      if (await advance(id, entry.state.answers.length, result.state, entry.user)) return { outcome: result.outcome };
 
       // Otra petición hizo esta jugada a la vez: vale la primera
       const winner = await loadShared(id);

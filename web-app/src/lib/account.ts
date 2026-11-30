@@ -40,12 +40,21 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function resultsFromRows(rows: unknown): ChallengeResult[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row): ChallengeResult[] => {
-    const { day, game, points, rows: marks, par_n, par_median } = (row ?? {}) as Record<string, unknown>;
+    const { day, game, points, rows: marks, par_n, par_median, ranked } = (row ?? {}) as Record<string, unknown>;
     if (!isText(day) || !DAY.test(day) || !challengeIds.has(game as string) || !Number.isInteger(points)) return [];
     const id = game as ChallengeId;
     const n = typeof par_n === "number" && Number.isFinite(par_n) ? par_n : 0;
     const median = typeof par_median === "number" && Number.isFinite(par_median) ? par_median : 0;
-    return [{ day, game: id, points: points as number, rows: Array.isArray(marks) ? marks.filter(isMarksRow) : [], par: parOf(id, { n, median }) }];
+    return [
+      {
+        day,
+        game: id,
+        points: points as number,
+        rows: Array.isArray(marks) ? marks.filter(isMarksRow) : [],
+        par: parOf(id, { n, median }),
+        ...(ranked === true ? { ranked: true as const } : {}),
+      },
+    ];
   });
 }
 
