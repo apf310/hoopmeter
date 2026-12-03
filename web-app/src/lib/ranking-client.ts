@@ -4,8 +4,14 @@
 // caché en memoria para que cambiar de periodo sea instantáneo (lo guardado se pinta al momento y se pide de nuevo detrás).
 // Con sesión, la tabla lleva tu fila (`yo=1`, nunca de la CDN); sin ella, la pública y en qué puesto irías con lo jugado
 // en este dispositivo. Nada se guarda en el dispositivo.
+// Tarea 8.8: todo va con el nivel de spoilers (`nivel=3` = la Porra al día; si no, "antes de la jornada"), cada nivel en su
+// propia entrada de la caché.
 import { sessionToken } from "@/lib/account-store";
 import { LEAGUE_INVITE_KEY, type Board, type MyLeague, type PeriodId, type Profile } from "@/lib/ranking";
+import type { SpoilerLevel } from "@/lib/spoilers";
+
+/** Para la API: solo importa si es el Nivel 3 (la Porra al día). */
+const porraLevel = (level: SpoilerLevel): "3" | "1" => (level === 3 ? "3" : "1");
 
 export class RankingError extends Error {
   constructor(
@@ -46,20 +52,32 @@ async function requireToken(): Promise<string> {
 const FRESH_MS = 20_000;
 const boards = new Map<string, { at: number; board: Board }>();
 
-const boardKey = (period: PeriodId, league: string | null, signedIn: boolean, points: number | null) =>
-  [period, league ?? "-", signedIn ? "yo" : `p${points ?? "-"}`].join("|");
+const boardKey = (period: PeriodId, league: string | null, signedIn: boolean, points: number | null, level: SpoilerLevel) =>
+  [period, league ?? "-", signedIn ? "yo" : `p${points ?? "-"}`, porraLevel(level)].join("|");
 
-/** La última tabla de esa vista que se ha visto (para pintarla al momento). */
-export function cachedBoard(period: PeriodId, league: string | null, signedIn: boolean, points: number | null): Board | null {
-  return boards.get(boardKey(period, league, signedIn, points))?.board ?? null;
+/** La última tabla de esa vista que se ha visto en ese nivel (para pintarla al momento). */
+export function cachedBoard(period: PeriodId, league: string | null, signedIn: boolean, points: number | null, level: SpoilerLevel): Board | null {
+  return boards.get(boardKey(period, league, signedIn, points, level))?.board ?? null;
 }
 
 /**
  * La tabla de un periodo. `signedIn` = hay sesión en el dispositivo (entonces va el token y llega tu fila); `points` =
  * sin sesión, lo que has sacado en este dispositivo en ese periodo (para "irías el 37.º").
  */
-export async function loadBoard({ period, league, signedIn, points }: { period: PeriodId; league: string | null; signedIn: boolean; points: number | null }): Promise<Board> {
-  const key = boardKey(period, league, signedIn, points);
+export async function loadBoard({
+  period,
+  league,
+  signedIn,
+  points,
+  level,
+}: {
+  period: PeriodId;
+  league: string | null;
+  signedIn: boolean;
+  points: number | null;
+  level: SpoilerLevel;
+}): Promise<Board> {
+  const key = boardKey(period, league, signedIn, points, level);
   const cached = boards.get(key);
   if (cached && Date.now() - cached.at < FRESH_MS) return cached.board;
   const token = signedIn ? await requireToken() : null;
@@ -67,6 +85,7 @@ export async function loadBoard({ period, league, signedIn, points }: { period: 
   if (league) params.set("liga", league);
   if (token) params.set("yo", "1");
   else if (points !== null) params.set("puntos", String(points));
+  params.set("nivel", porraLevel(level));
   const { board } = await request<{ board: Board }>(`/api/ranking?${params}`, { token });
   boards.set(key, { at: Date.now(), board });
   return board;
@@ -83,11 +102,11 @@ export function forgetBoards() {
 
 const profiles = new Map<string, Promise<Profile>>();
 
-export function loadProfile(alias: string): Promise<Profile> {
-  const key = alias.toLowerCase();
+export function loadProfile(alias: string, level: SpoilerLevel): Promise<Profile> {
+  const key = `${alias.toLowerCase()}|${porraLevel(level)}`;
   let profile = profiles.get(key);
   if (!profile) {
-    profile = request<{ profile: Profile }>(`/api/ranking/perfil?${new URLSearchParams({ alias })}`).then((data) => data.profile);
+    profile = request<{ profile: Profile }>(`/api/ranking/perfil?${new URLSearchParams({ alias, nivel: porraLevel(level) })}`).then((data) => data.profile);
     profiles.set(key, profile);
     profile.catch(() => profiles.delete(key));
     // Un minuto, como la CDN
@@ -99,15 +118,19 @@ export function loadProfile(alias: string): Promise<Profile> {
 // ---------------------------------------------------------------------------------------------------------
 // Ligas
 
-let leagues: { at: number; period: PeriodId; list: MyLeague[] } | null = null;
+let leagues: { at: number; key: string; list: MyLeague[] } | null = null;
 
-export const cachedLeagues = (period: PeriodId): MyLeague[] | null => (leagues?.period === period ? leagues.list : null);
+const leaguesKey = (level: SpoilerLevel) => porraLevel(level);
 
-export async function loadMyLeagues(period: PeriodId): Promise<MyLeague[]> {
-  if (leagues?.period === period && Date.now() - leagues.at < FRESH_MS) return leagues.list;
+export const cachedLeagues = (level: SpoilerLevel): MyLeague[] | null => (leagues?.key === leaguesKey(level) ? leagues.list : null);
+
+/** Tus ligas (Tarea 8.14: con tu puesto en la temporada o el mes y sus 2 retos de hoy). */
+export async function loadMyLeagues(level: SpoilerLevel, { fresh = false }: { fresh?: boolean } = {}): Promise<MyLeague[]> {
+  const key = leaguesKey(level);
+  if (!fresh && leagues?.key === key && Date.now() - leagues.at < FRESH_MS) return leagues.list;
   const token = await requireToken();
-  const { leagues: list } = await request<{ leagues: MyLeague[] }>(`/api/ligas?${new URLSearchParams({ periodo: period })}`, { token });
-  leagues = { at: Date.now(), period, list };
+  const { leagues: list } = await request<{ leagues: MyLeague[] }>(`/api/ligas?${new URLSearchParams({ nivel: porraLevel(level) })}`, { token });
+  leagues = { at: Date.now(), key, list };
   return list;
 }
 
@@ -125,6 +148,13 @@ export async function createLeague(name: string): Promise<{ code: string; name: 
 
 export async function joinLeague(code: string): Promise<{ code: string; name: string }> {
   const result = await request<{ code: string; name: string }>("/api/ligas", { token: await requireToken(), method: "POST", body: { action: "join", code } });
+  forgetBoards();
+  return result;
+}
+
+/** Entra en una liga abierta de este mes de tu nivel (Tarea 8.14). */
+export async function joinOpenLeague(): Promise<{ code: string; name: string }> {
+  const result = await request<{ code: string; name: string }>("/api/ligas", { token: await requireToken(), method: "POST", body: { action: "abierta" } });
   forgetBoards();
   return result;
 }

@@ -1,33 +1,37 @@
 // Ranking y ligas en el servidor (Tarea 8.6): las funciones de `backend-data/ranking.sql`. Solo servidor.
 //
-// La base de datos devuelve alias, puntos y el ELO guardado de cada uno (nunca el id ni nada de Google); aquí se convierte
-// en lo que ve la app: la división de cada uno (con el reinicio de octubre si su último reto es de otra temporada), los
-// periodos con sus fechas y la racha del perfil. Las ligas, solo con su código (nunca se listan).
+// La base de datos devuelve alias, puntos y los puntos del Reto guardados de cada uno (nunca el id ni nada de Google); aquí
+// se convierte en lo que ve la app: la liga de cada uno (con el reinicio de octubre si su último Reto es de otra temporada),
+// los periodos con sus fechas y la racha del perfil. Las ligas privadas, solo con su código (nunca se listan).
+// Tarea 8.13: el general es el de los puntos del Reto de esta temporada (`ranking_puntos`).
 import { randomBytes } from "node:crypto";
 import { aliasKey } from "./alias";
 import { callGameDb, gameSecret } from "./game-runs";
 import { challengeDay, streakOf } from "./games";
+import { isPieceId } from "./prizes";
+import { aliasShowcase } from "./prizes-server";
 import {
-  divisionIdOf,
   leagueCodeFrom,
-  PERIODS,
+  ligaIdOf,
   periodRange,
-  storedElo,
+  rankingSeason,
   type Board,
   type BoardRow,
+  type LeagueSlotsToday,
   type MyLeague,
   type PeriodId,
   type PeriodRange,
-  type Place,
   type Profile,
 } from "./ranking";
+import { isLeagueGame, isRapido, openLeagueMonth, openLeagueName, type LeagueKind } from "./liga-retos";
+import { LIGAS, ligaIndexOf, ligaOf, storedPoints } from "./reto";
 
 const db = (name: string, args: Record<string, unknown>) => callGameDb(name, { p_secret: gameSecret(), ...args });
 
 const TOP = 10;
 const AROUND = 2;
 
-type RawRow = { pos?: unknown; alias?: unknown; points?: unknown; elo?: unknown; elo_season?: unknown; me?: unknown };
+type RawRow = { pos?: unknown; alias?: unknown; points?: unknown; elo?: unknown; elo_season?: unknown; seal?: unknown; me?: unknown; today?: unknown };
 
 const int = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) ? value : null);
 
@@ -35,7 +39,23 @@ function rowOf(raw: RawRow, day: string): BoardRow | null {
   const rank = int(raw.pos);
   const points = int(raw.points);
   if (rank === null || points === null || typeof raw.alias !== "string") return null;
-  return { rank, alias: raw.alias, points, division: divisionIdOf(int(raw.elo) ?? 0, int(raw.elo_season), day), me: raw.me === true };
+  return {
+    rank,
+    alias: raw.alias,
+    points,
+    liga: ligaIdOf(int(raw.elo) ?? 0, int(raw.elo_season), day),
+    ...(isPieceId(raw.seal) ? { seal: raw.seal } : {}),
+    me: raw.me === true,
+    ...(int(raw.today) !== null ? { today: int(raw.today)! } : {}),
+  };
+}
+
+const kindOf = (value: unknown): LeagueKind => (value === "abierta" ? "abierta" : "amigos");
+
+/** Los 2 retos de hoy de una liga, sin fiarse de la forma. */
+function slotsOf(raw: unknown): LeagueSlotsToday | null {
+  const { rapido, noche } = (raw ?? {}) as { rapido?: unknown; noche?: unknown };
+  return isLeagueGame(rapido) && isRapido(rapido) && isLeagueGame(noche) ? { rapido, noche } : null;
 }
 
 export type BoardResult = { board: Board } | { error: "not-member" | "not-found" };
@@ -49,107 +69,190 @@ export async function getBoard({
   league,
   user,
   points,
+  porraBefore,
   now = Date.now(),
 }: {
   period: PeriodId;
   league: string | null;
   user: string | null;
   points: number | null;
+  /** Tarea 8.8: la Porra solo de las jornadas anteriores a esta (Niveles 1 y 2); null = al día. */
+  porraBefore: string | null;
   now?: number;
 }): Promise<BoardResult> {
   const day = challengeDay(now);
+  if (league === null) return { board: await getPuntosBoard(user, points, porraBefore, day) };
+  // Tarea 8.14: la tabla de una liga, con sus 2 retos de cada día (`league_board`, ligas.sql)
   const range = periodRange(period, day);
-  const raw = (await db("ranking_board", {
+  const raw = (await db("league_board", {
+    p_code: league,
+    p_user: user,
     p_from: range.from,
     p_to: range.to,
-    p_best5: range.best5,
-    p_league: league,
-    p_user: user,
-    p_top: TOP,
-    p_around: AROUND,
-    p_points: user ? null : points,
-  })) as { status?: unknown; total?: unknown; rows?: unknown; me?: unknown; as?: unknown; league?: unknown } | null;
+    p_today: day,
+    p_porra_before: porraBefore,
+  })) as { status?: unknown; total?: unknown; rows?: unknown; league?: unknown; slots?: unknown; mine?: unknown; hidden?: unknown } | null;
   if (raw?.status === "not-member" || raw?.status === "not-found") return { error: raw.status };
 
   const rows = (Array.isArray(raw?.rows) ? raw.rows : []).map((r) => rowOf(r as RawRow, day)).filter((r) => r !== null);
-  const me = raw?.me as { pos?: unknown; points?: unknown; prior?: unknown } | null | undefined;
-  const meRank = int(me?.pos);
-  const lg = raw?.league as { code?: unknown; name?: unknown; members?: unknown } | undefined;
+  const mineRow = rows.find((r) => r.me);
+  const lg = raw?.league as { code?: unknown; name?: unknown; members?: unknown; kind?: unknown; month?: unknown } | undefined;
+  const mine = raw?.mine as { rapido?: unknown; noche?: unknown; rapido_points?: unknown; noche_points?: unknown } | null | undefined;
   return {
     board: {
       ...rangeOf(range),
       total: int(raw?.total) ?? 0,
       rows,
-      me: meRank !== null ? { rank: meRank, points: int(me?.points) ?? 0, prior: int(me?.prior) } : null,
-      as: int(raw?.as),
+      me: mineRow ? { rank: mineRow.rank, points: mineRow.points, prior: null } : null,
+      as: null,
       league:
-        lg && typeof lg.code === "string" && typeof lg.name === "string" ? { code: lg.code, name: lg.name, members: int(lg.members) ?? 0 } : null,
+        lg && typeof lg.code === "string" && typeof lg.name === "string"
+          ? { code: lg.code, name: lg.name, members: int(lg.members) ?? 0, kind: kindOf(lg.kind), month: typeof lg.month === "string" ? lg.month : null }
+          : null,
+      slots: slotsOf(raw?.slots) ?? undefined,
+      mine: mine ? { rapido: mine.rapido === true, noche: mine.noche === true, rapidoPoints: int(mine.rapido_points), nochePoints: int(mine.noche_points) } : null,
+      hidden: raw?.hidden === true,
+      porraBefore,
     },
   };
 }
 
 const rangeOf = (range: PeriodRange) => ({ period: range.period, from: range.from, to: range.to, last: range.last });
 
+/**
+ * El ranking general (Tarea 8.13): los puntos del Reto de esta temporada de cada cuenta. Sin sesión, `points` = los del
+ * dispositivo (para "irías el 37.º").
+ */
+async function getPuntosBoard(user: string | null, points: number | null, porraBefore: string | null, day: string): Promise<Board> {
+  const raw = (await db("ranking_puntos", {
+    p_season: rankingSeason(day),
+    p_user: user,
+    p_top: TOP,
+    p_around: AROUND,
+    p_points: user ? null : points,
+  })) as { total?: unknown; rows?: unknown; me?: unknown; as?: unknown } | null;
+  const rows = (Array.isArray(raw?.rows) ? raw.rows : []).map((r) => rowOf(r as RawRow, day)).filter((r) => r !== null);
+  const me = raw?.me as { pos?: unknown; points?: unknown } | null | undefined;
+  const meRank = int(me?.pos);
+  return {
+    ...rangeOf(periodRange("temporada", day)),
+    total: int(raw?.total) ?? 0,
+    rows,
+    me: meRank !== null ? { rank: meRank, points: int(me?.points) ?? 0, prior: null } : null,
+    as: int(raw?.as),
+    league: null,
+    porraBefore,
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Perfil
 
 const ALIAS_KEY = /^[a-z0-9_]{3,16}$/;
 
-/** El perfil público de un alias: su división, su racha y su puesto en cada periodo del general. null si no existe. */
-export async function getProfile(alias: string, now = Date.now()): Promise<Profile | null> {
+/** La vitrina del perfil; si no llega, el perfil sale igual (sin piezas). */
+const shownPieces = (alias: string) =>
+  aliasShowcase(alias).catch((error) => {
+    console.error("[ranking] vitrina sin leer:", error instanceof Error ? error.message : error);
+    return null;
+  });
+
+/**
+ * El perfil público de un alias: su liga y sus puntos, su racha, su puesto en el general y su vitrina (Tarea 8.7, a la
+ * vez). null si no existe.
+ */
+export async function getProfile(alias: string, porraBefore: string | null, now = Date.now()): Promise<Profile | null> {
   const key = aliasKey(alias.trim());
   if (!ALIAS_KEY.test(key)) return null;
   const day = challengeDay(now);
-  const periods = PERIODS.map((p) => periodRange(p.id, day)).map((r) => ({ id: r.period, from: r.from, to: r.to, best5: r.best5 }));
-  const raw = (await db("ranking_profile", { p_alias_key: key, p_today: day, p_periods: periods })) as {
+  const [profile, showcase] = await Promise.all([
+    db("ranking_profile", { p_alias_key: key, p_today: day, p_periods: [], p_porra_before: porraBefore, p_season: rankingSeason(day) }),
+    shownPieces(alias),
+  ]);
+  const raw = profile as {
     alias?: unknown;
     created_at?: unknown;
     elo?: unknown;
     elo_season?: unknown;
     days?: unknown;
-    places?: Record<string, { pos?: unknown; points?: unknown; total?: unknown }>;
+    place?: { pos?: unknown; total?: unknown } | null;
   } | null;
   if (!raw || typeof raw.alias !== "string") return null;
-  const elo = storedElo(int(raw.elo) ?? 0, int(raw.elo_season), day);
+  const points = storedPoints(int(raw.elo) ?? 0, int(raw.elo_season), day);
   const days = Array.isArray(raw.days) ? raw.days.filter((d): d is string => typeof d === "string") : [];
-  const places = Object.fromEntries(
-    PERIODS.map((p) => {
-      const place = raw.places?.[p.id];
-      return [p.id, { rank: int(place?.pos), points: int(place?.points) ?? 0, total: int(place?.total) ?? 0 }];
-    })
-  ) as Record<PeriodId, Place>;
   return {
     alias: raw.alias,
     since: typeof raw.created_at === "string" ? raw.created_at.slice(0, 7) : "",
-    elo,
-    division: divisionIdOf(elo, null, day),
+    points,
+    liga: ligaOf(points).liga.id,
     streak: streakOf(days, day).days,
-    places,
+    place: { rank: int(raw.place?.pos), points, total: int(raw.place?.total) ?? 0 },
+    showcase: showcase?.pieces ?? [],
+    pieces: showcase?.total ?? 0,
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------
 // Ligas
 
-/** Tus ligas, cada una con tu puesto y el líder en el periodo. */
-export async function myLeagues(user: string, period: PeriodId, now = Date.now()): Promise<MyLeague[]> {
-  const range = periodRange(period, challengeDay(now));
-  const raw = await db("league_mine", { p_user: user, p_from: range.from, p_to: range.to, p_best5: range.best5 });
+/**
+ * Tus ligas (Tarea 8.14: las abiertas, solo la de este mes), cada una con tu puesto y el líder en su periodo principal (la
+ * temporada; las abiertas, el mes), sus 2 retos de hoy y si ya los has hecho.
+ */
+export async function myLeagues(user: string, porraBefore: string | null, now = Date.now()): Promise<MyLeague[]> {
+  const day = challengeDay(now);
+  const raw = await db("league_list", {
+    p_user: user,
+    p_season_from: periodRange("temporada", day).from,
+    p_month_from: periodRange("mes", day).from,
+    p_today: day,
+    p_porra_before: porraBefore,
+  });
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((l: Record<string, unknown>): MyLeague[] => {
     if (typeof l.code !== "string" || typeof l.name !== "string") return [];
     const leaderPoints = int(l.leader_points);
+    const done = (l.mine ?? {}) as { rapido?: unknown; noche?: unknown };
     return [
       {
         code: l.code,
         name: l.name,
         members: int(l.members) ?? 0,
+        kind: kindOf(l.kind),
+        month: typeof l.month === "string" ? l.month : null,
         rank: int(l.pos),
         points: int(l.points) ?? 0,
         leader: typeof l.leader === "string" && leaderPoints !== null ? { alias: l.leader, points: leaderPoints } : null,
+        slots: slotsOf(l.slots),
+        done: { rapido: done.rapido === true, noche: done.noche === true },
       },
     ];
   });
+}
+
+/**
+ * Entra en una liga abierta de este mes de tu liga del Reto (o de la de al lado; si no, abre otra). El nivel lo saca de
+ * los puntos guardados en la cuenta, no de lo que diga el dispositivo.
+ */
+export async function joinOpenLeague(user: string, now = Date.now()): Promise<{ status: "ok" | "already"; code: string; name: string } | { status: "limit" | "no-account" }> {
+  const day = challengeDay(now);
+  const account = (await db("account_get", { p_user: user })) as { elo?: unknown; elo_season?: unknown } | null;
+  if (!account) return { status: "no-account" };
+  const tier = ligaIndexOf(storedPoints(int(account.elo) ?? 0, int(account.elo_season), day));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const raw = (await db("league_open_join", {
+      p_user: user,
+      p_month: openLeagueMonth(day),
+      p_tier: tier,
+      p_code: leagueCodeFrom(randomBytes(12)),
+      p_name: openLeagueName(LIGAS[tier].name),
+    })) as { status?: unknown; code?: unknown; name?: unknown } | null;
+    if ((raw?.status === "ok" || raw?.status === "already") && typeof raw.code === "string" && typeof raw.name === "string") {
+      return { status: raw.status, code: raw.code, name: raw.name };
+    }
+    if (raw?.status === "limit" || raw?.status === "no-account") return { status: raw.status };
+  }
+  throw new Error("Sin código libre");
 }
 
 /** Lo que ve quien abre el enlace antes de entrar: nombre y cuántos son. */

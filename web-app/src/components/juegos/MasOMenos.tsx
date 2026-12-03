@@ -30,8 +30,8 @@ import {
 import { teamLogoUrl } from "@/lib/nba-cdn";
 import { splitName } from "@/lib/player-card";
 import { cn } from "@/lib/utils";
-import { EloChange } from "./EloChange";
 import { ShareDayButton } from "./ShareDayButton";
+import { useGameBack } from "./liga/LeagueGate";
 
 const API = "/api/juegos/mas-o-menos";
 const GAME_ID = "mas-o-menos";
@@ -128,11 +128,12 @@ const newPlay = (mode: Mode, question: AskedQuestion, hits: number, upcoming: As
 const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Se ha perdido la conexión.");
 
 /**
- * ¿Más o menos? (Tarea 8.2). Reto del día: 30 preguntas contrarreloj que da el servidor de una en una (la cifra
+ * ¿Más o menos? (Tarea 8.2; desde la 8.14, reto de las ligas). 10 preguntas contrarreloj que da el servidor de una en una (la cifra
  * escondida solo llega al responder) y puntos que dice él. Modo infinito: sin puntos ni reloj, hasta el primer fallo.
  * Nada depende de partidos: igual en los tres niveles de spoilers.
  */
 export function MasOMenos() {
+  const back = useGameBack();
   const progress = useGamesProgress();
   const clock = useChallengeClock();
   const [screen, setScreen] = useState<Screen>({ kind: "intro" });
@@ -312,11 +313,11 @@ export function MasOMenos() {
       <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
         <div className="min-w-0">
           <Link
-            href="/juegos"
+            href={back.href}
             className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
           >
             <ArrowLeft aria-hidden className="size-3.5" />
-            Juegos · {challengeTitle(clock?.day ?? null)}
+            {back.label} · {challengeTitle(clock?.day ?? null)}
           </Link>
           <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">¿Más o menos?</h1>
         </div>
@@ -326,7 +327,7 @@ export function MasOMenos() {
       </header>
 
       {screen.kind === "day-done" ? (
-        <DayDone day={screen.day} summary={screen.summary} log={screen.log} onEndless={startEndless} nextIn={clock ? clock.next - clock.now : null} />
+        <DayDone summary={screen.summary} log={screen.log} onEndless={startEndless} nextIn={clock ? clock.next - clock.now : null} />
       ) : screen.kind === "endless-done" ? (
         <EndlessDone result={screen} onAgain={startEndless} dayPending={progress !== null && !doneToday} onDay={startDay} />
       ) : (
@@ -383,7 +384,7 @@ function Intro({
 
       <section aria-labelledby="reto-de-hoy" className="border-b border-slate-800 bg-gradient-to-r from-orange-500/12 to-transparent px-4 py-4 md:px-8 md:py-6">
         <h2 id="reto-de-hoy" className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">
-          Reto del día · hasta {DAILY_QUESTIONS * POINTS_PER_HIT} puntos
+          Reto de tus ligas · hasta {DAILY_QUESTIONS * POINTS_PER_HIT} puntos
         </h2>
         {/* Mismo alto antes y después de leer el dispositivo: nada salta */}
         <div className="mt-2 min-h-[5.5rem]">
@@ -716,11 +717,12 @@ function AnswerButton({ choice, play, onAnswer }: { choice: Choice; play: Play; 
 // ---------------------------------------------------------------------------------------------------------
 // Al acabar
 
-function DayDone({ day, summary, log, onEndless, nextIn }: { day: string; summary: RunSummary; log: Logged[]; onEndless: () => void; nextIn: number | null }) {
+function DayDone({ summary, log, onEndless, nextIn }: { summary: RunSummary; log: Logged[]; onEndless: () => void; nextIn: number | null }) {
+  const back = useGameBack();
   return (
     <>
       <section aria-label="Tu resultado" className="border-b border-slate-800 bg-gradient-to-r from-orange-500/12 to-transparent px-4 py-4 md:px-8 md:py-6">
-        <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">Reto del día · hecho</p>
+        <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">Reto de tus ligas · hecho</p>
         <p className="mt-1 font-display uppercase text-white">
           <span className="text-7xl font-extrabold leading-none tabular-nums md:text-8xl">{summary.points}</span>
           <span className="ml-1 text-2xl font-semibold text-slate-400">/{summary.total * POINTS_PER_HIT} puntos</span>
@@ -735,7 +737,6 @@ function DayDone({ day, summary, log, onEndless, nextIn }: { day: string; summar
         </p>
       </section>
       <div className="-mt-px border-b border-slate-800">
-        <EloChange day={day} game={GAME_ID} />
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-slate-800 px-4 py-3 md:px-8">
@@ -747,10 +748,10 @@ function DayDone({ day, summary, log, onEndless, nextIn }: { day: string; summar
           <InfinityIcon aria-hidden className="size-5" /> Modo infinito
         </button>
         <Link
-          href="/juegos"
+          href={back.href}
           className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none transition-colors hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
         >
-          Volver a Juegos
+          {back.done}
         </Link>
       </div>
 
@@ -804,6 +805,7 @@ function EndlessDone({
   dayPending: boolean;
   onDay: () => void;
 }) {
+  const back = useGameBack();
   const { streak, best, record, last } = result;
   return (
     <>
@@ -837,14 +839,14 @@ function EndlessDone({
             onClick={onDay}
             className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-orange-500 outline-none transition-colors hover:bg-orange-500 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
           >
-            <Timer aria-hidden className="size-5" /> Reto del día
+            <Timer aria-hidden className="size-5" /> Reto de tus ligas
           </button>
         )}
         <Link
-          href="/juegos"
+          href={back.href}
           className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none transition-colors hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
         >
-          Volver a Juegos
+          {back.done}
         </Link>
       </div>
     </>

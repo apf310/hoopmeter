@@ -4,18 +4,19 @@ import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight, Plus, Ticket } from "lucide-react";
+import { useSpoilerLevel } from "@/context/SpoilerContext";
 import { useAccount } from "@/lib/account-store";
-import { checkLeagueName, DEFAULT_PERIOD, isPeriod, LEAGUE_NAME_MAX, leagueLine, leaguePath, parseLeagueCode, type MyLeague, type PeriodId } from "@/lib/ranking";
+import { checkLeagueName, LEAGUE_NAME_MAX, leagueLine, leaguePath, parseLeagueCode, type MyLeague, type PeriodId } from "@/lib/ranking";
 import { cachedLeagues, createLeague, joinLeague, loadMyLeagues, RankingError } from "@/lib/ranking-client";
 import { cn } from "@/lib/utils";
-import { BoardView, hasSession, PeriodTabs, RankingRules, useBoard } from "./RankingBoard";
+import { BoardView, hasSession, RankingRules, useBoard } from "./RankingBoard";
 import { ProfileSheet } from "./ProfileSheet";
 
 type View = "general" | "ligas";
 
 /**
- * Ranking de los Juegos (Tarea 8.6, diseño del prototipo aprobado el 25-nov): el general (Hoy, Semana, Mes y Temporada)
- * con el premio en juego, los primeros y tu fila con los de alrededor, y tus ligas privadas. Página estática: todo llega
+ * Ranking de los Juegos (Tarea 8.6, diseño del prototipo aprobado el 25-nov): el general (Tarea 8.13: por los puntos del
+ * Reto de esta temporada, sin periodos) con los primeros y tu fila con los de alrededor, y tus ligas privadas. Página estática: todo llega
  * de `/api/ranking` y `/api/ligas` al hidratar. Nada depende de partidos: igual en los tres niveles de spoilers.
  */
 export function RankingScreen() {
@@ -41,17 +42,13 @@ export function RankingScreen() {
 
 function RankingBody() {
   const params = useSearchParams();
-  const periodParam = params.get("periodo");
-  const period: PeriodId = isPeriod(periodParam) ? periodParam : DEFAULT_PERIOD;
   const view: View = params.get("ver") === "ligas" ? "ligas" : "general";
   const [profile, setProfile] = useState<string | null>(null);
 
-  function go(next: { view?: View; period?: PeriodId }) {
+  function go(next: { view?: View }) {
     const query = new URLSearchParams();
     const v = next.view ?? view;
-    const p = next.period ?? period;
     if (v === "ligas") query.set("ver", "ligas");
-    if (p !== DEFAULT_PERIOD) query.set("periodo", p);
     const search = query.toString();
     // Sin recargar nada: Next.js sigue el cambio de la dirección
     window.history.replaceState(null, "", search ? `?${search}` : window.location.pathname);
@@ -61,7 +58,7 @@ function RankingBody() {
     <>
       <Tabs view={view} onChange={(v) => go({ view: v })} />
       {view === "general" ? (
-        <General period={period} onPeriod={(p) => go({ period: p })} onAlias={setProfile} />
+        <General onAlias={setProfile} />
       ) : (
         <Leagues />
       )}
@@ -98,12 +95,14 @@ function Tabs({ view, onChange }: { view: View; onChange: (view: View) => void }
   );
 }
 
-function General({ period, onPeriod, onAlias }: { period: PeriodId; onPeriod: (p: PeriodId) => void; onAlias: (alias: string) => void }) {
-  const state = useBoard(period, null);
+/** El general (Tarea 8.13): los puntos del Reto de esta temporada, sin periodos. */
+const GENERAL_PERIOD: PeriodId = "temporada";
+
+function General({ onAlias }: { onAlias: (alias: string) => void }) {
+  const state = useBoard(GENERAL_PERIOD, null);
   return (
     <section aria-label="Ranking general">
-      <PeriodTabs period={period} onChange={onPeriod} />
-      <BoardView period={period} state={state} onAlias={onAlias} signInPath="/juegos/ranking" />
+      <BoardView period={GENERAL_PERIOD} state={state} onAlias={onAlias} signInPath="/juegos/ranking" />
     </section>
   );
 }
@@ -111,7 +110,6 @@ function General({ period, onPeriod, onAlias }: { period: PeriodId; onPeriod: (p
 // ---------------------------------------------------------------------------------------------------------
 // Mis ligas
 
-const LEAGUES_PERIOD: PeriodId = "mes";
 
 function Leagues() {
   const account = useAccount();
@@ -152,21 +150,30 @@ function LeaguesSkeleton() {
 
 function MyLeagues() {
   const router = useRouter();
-  const [loaded, setLoaded] = useState<{ list: MyLeague[] | null; failure: string | null }>(() => ({ list: cachedLeagues(LEAGUES_PERIOD), failure: null }));
+  // Con el nivel: los puntos llevan la Porra (Tarea 8.8), al día solo en el Nivel 3. Lo de otro nivel nunca se pinta
+  const level = useSpoilerLevel();
+  const [loaded, setLoaded] = useState<{ level: number; list: MyLeague[] | null; failure: string | null }>(() => ({
+    level,
+    list: cachedLeagues(level),
+    failure: null,
+  }));
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    loadMyLeagues(LEAGUES_PERIOD).then(
-      (list) => !cancelled && setLoaded({ list, failure: null }),
-      (error) => !cancelled && setLoaded((s) => ({ list: s.list, failure: error instanceof RankingError ? error.message : "No se ha podido conectar." }))
+    loadMyLeagues(level).then(
+      (list) => !cancelled && setLoaded({ level, list, failure: null }),
+      (error) =>
+        !cancelled &&
+        setLoaded((s) => ({ level, list: s.level === level ? s.list : null, failure: error instanceof RankingError ? error.message : "No se ha podido conectar." }))
     );
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, level]);
 
-  const { list, failure } = loaded;
+  const list = loaded.level === level ? loaded.list : cachedLeagues(level);
+  const failure = loaded.level === level ? loaded.failure : null;
   return (
     <section aria-label="Mis ligas">
       {list === null && !failure ? (
@@ -189,7 +196,7 @@ function MyLeagues() {
                   className="flex min-h-18 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block font-display text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{line.status} · este mes</span>
+                    <span className="block font-display text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">{line.status} · {league.kind === "abierta" ? "abierta, este mes" : "esta temporada"}</span>
                     <span className="block truncate font-display text-2xl font-extrabold uppercase leading-tight text-white">{league.name}</span>
                     <span className={cn("block text-sm", league.rank === 1 ? "text-emerald-300" : "text-slate-300")}>{line.detail}</span>
                   </span>

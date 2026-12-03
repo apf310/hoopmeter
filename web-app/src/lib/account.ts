@@ -5,11 +5,9 @@
 //   - Resultados de los juegos: manda la cuenta. Para cada reto y día vale el de la cuenta (el primero que llegó, desde
 //     cualquier dispositivo); lo que solo tiene el dispositivo se queda en él y, si lleva recibo, se manda a la cuenta
 //     (`pendingReceipts`). La cuenta nunca se fía de los puntos del dispositivo: solo de los recibos.
-//   - El par de cada resultado de la cuenta lo pone el servidor, así que el ELO sale igual en todos los dispositivos.
 //   - Favoritos: al entrar desde un dispositivo se juntan los suyos y los de la cuenta; después, gana el cambio más
 //     reciente (`favoritesSync`).
 //   - El nivel de spoilers nunca pasa por aquí.
-import { parOf } from "./elo.ts";
 import { parseFavorites, sameFavorites, unionFavorites, type Favorites } from "./favorites.ts";
 import { CHALLENGES, isMarksRow, parseProgress, type ChallengeId, type ChallengeResult, type GamesProgress } from "./games.ts";
 
@@ -36,22 +34,19 @@ const challengeIds = new Set<string>(CHALLENGES.map((c) => c.id));
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Las filas de `account_results` (`cuentas.sql`) como resultados del dispositivo, con el par que calculó el servidor. */
+/** Las filas de `account_results` (`cuentas.sql`) como resultados del dispositivo. */
 export function resultsFromRows(rows: unknown): ChallengeResult[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row): ChallengeResult[] => {
-    const { day, game, points, rows: marks, par_n, par_median, ranked } = (row ?? {}) as Record<string, unknown>;
+    const { day, game, points, rows: marks, ranked } = (row ?? {}) as Record<string, unknown>;
     if (!isText(day) || !DAY.test(day) || !challengeIds.has(game as string) || !Number.isInteger(points)) return [];
     const id = game as ChallengeId;
-    const n = typeof par_n === "number" && Number.isFinite(par_n) ? par_n : 0;
-    const median = typeof par_median === "number" && Number.isFinite(par_median) ? par_median : 0;
     return [
       {
         day,
         game: id,
         points: points as number,
         rows: Array.isArray(marks) ? marks.filter(isMarksRow) : [],
-        par: parOf(id, { n, median }),
         ...(ranked === true ? { ranked: true as const } : {}),
       },
     ];

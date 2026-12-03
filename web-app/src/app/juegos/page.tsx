@@ -3,14 +3,14 @@ import { GamesHub } from "@/components/juegos/GamesHub";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Juegos NBA: retos diarios de baloncesto",
+  title: "Juegos NBA: el Reto diario de baloncesto",
   description:
-    "Retos de baloncesto cada día: ¿Más o menos?, Adivina el jugador y Carrera oculta. Suma puntos, sube de división y no pierdas la racha.",
+    "Cada día, un jugador de la NBA para todos: adivínalo por su radar o su mapa de tiro, suma puntos y sube de liga, de Barrio a GOAT. Y tus ligas con amigos.",
   path: "/juegos",
 });
 
 /**
- * Juegos (Tarea 8.1): la página es igual para todos y se sirve estática; día del reto, puntos y racha
+ * Juegos (Tareas 8.1 y 8.13): la página es igual para todos y se sirve estática; día del reto, puntos, liga y racha
  * los pone el navegador (reloj y almacenamiento del dispositivo).
  */
 export default function JuegosPage() {

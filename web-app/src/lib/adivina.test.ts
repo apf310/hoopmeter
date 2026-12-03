@@ -281,7 +281,7 @@ describe("partida", () => {
   it("puntos: 20 a la primera y 3 menos por intento; sin acertar, 0", () => {
     assert.deepEqual(POINTS_BY_GUESS, [20, 17, 14, 11, 8, 5]);
     assert.equal(POINTS_BY_GUESS.length, MAX_GUESSES);
-    assert.equal(POINTS_BY_GUESS[0], CHALLENGES.find((c) => c.id === "adivina")!.maxPoints);
+    assert.equal(POINTS_BY_GUESS[0], CHALLENGES.find((c) => c.id === "reto")!.maxPoints);
     assert.equal(pointsFor(3, true), 14);
     assert.equal(pointsFor(6, false), 0);
   });
@@ -355,8 +355,8 @@ describe("partida", () => {
 
   it("para compartir: una fila de cinco marcas por intento y nunca el nombre", () => {
     const view = viewRun(play([2, 3, 1]), puzzle);
-    const text = shareText({ day: DAY, results: [{ day: DAY, game: "adivina", points: view.summary!.points, rows: view.summary!.rows }], streakDays: 2, url: "https://hoopmeter.com/juegos" });
-    assert.match(text, /Adivina el jugador · 14\/20/);
+    const text = shareText({ day: DAY, results: [{ day: DAY, game: "reto", points: view.summary!.points, rows: view.summary!.rows }], streakDays: 2, url: "https://hoopmeter.com/juegos" });
+    assert.match(text, /El Reto · 14\/20/);
     assert.match(text, /🟩🟩🟩🟩🟩/);
     assert.ok(!text.includes("Jokić"));
   });

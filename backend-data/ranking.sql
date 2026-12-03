@@ -1,12 +1,15 @@
 -- =============================================================
 -- Tarea 8.6: ranking general y ligas privadas de los Juegos, con los mismos puntos (se juega una vez y cuenta en todas
--- partes). Ejecutar en Supabase > SQL Editor DESPUÉS de juegos.sql y cuentas.sql. Volver a ejecutarlo no rompe nada.
+-- partes). Tarea 8.13: el ranking general pasa a ser el de los puntos del Reto de la temporada (`ranking_puntos`, abajo);
+-- `ranking_board` y los periodos quedan para las ligas privadas hasta la Tarea 8.14. Ejecutar en Supabase > SQL Editor DESPUÉS de juegos.sql, cuentas.sql, porra.sql (Tarea 8.8) y quinteto.sql
+-- (Tarea 8.9), y antes de premios.sql (Tarea 8.7). Volver a ejecutarlo no rompe nada.
 --
 -- Qué puntúa: los resultados de `account_results` con `ranked` (partida empezada con la sesión de esa cuenta y apuntada
 -- antes de que cierre su día: lo decide la web con el recibo). Los periodos los calcula la web (`lib/ranking.ts`) y
 -- llegan como fechas: Hoy, Semana (de lunes a domingo), Mes y Temporada (desde el 1 de octubre: los 5 mejores días de
--- cada semana). Puntos de un día = los de sus tres retos. Empates: menos tiempo de respuesta (el de ¿Más o menos?),
--- después quien llegó antes y, por último, el alias.
+-- cada semana). Puntos de un día = los de sus tres retos más los de la Porra (Tarea 8.8, `porra.sql`) y el Quinteto
+-- (Tarea 8.9, `quinteto.sql`) de esa noche.
+-- Empates: menos tiempo de respuesta (el de ¿Más o menos?), después quien llegó antes y, por último, el alias.
 --
 -- Ligas privadas: por enlace, con un código secreto de 12 símbolos (60 bits) que genera la web. Ninguna función las lista:
 -- solo se ven las tuyas o la del código que tienes. Como mucho 10 ligas por cuenta y 100 personas por liga. La que se queda
@@ -14,9 +17,9 @@
 --
 -- Todo es PRIVADO (RLS sin policy) y las funciones piden la clave del servidor (GM_DB_SECRET en Vercel): la web comprueba
 -- antes el token de la sesión y pasa el id del usuario. Lo que sale de aquí es solo el alias, los puntos y el ELO de cada
--- uno: nunca el id, el email ni nada de Google. Nada depende de partidos: el ranking es igual en los tres niveles de
--- spoilers (cuando lleguen la Porra y el Quinteto, Tareas 8.8 y 8.9, sus puntos se verán "antes de la jornada" en los
--- Niveles 1 y 2).
+-- uno: nunca el id, el email ni nada de Google. Spoilers: los retos no dependen de partidos, pero la Porra y el Quinteto
+-- sí. Por eso cada tabla lleva `p_porra_before` (vale para los dos): en los Niveles 1 y 2 la web pasa la última jornada
+-- empezada y los dos solo suman las anteriores ("antes de la jornada", como la clasificación); en el Nivel 3, null (al día).
 -- =============================================================
 
 create table if not exists public.leagues (
@@ -38,15 +41,34 @@ create table if not exists public.league_members (
 
 create index if not exists league_members_user on public.league_members (user_id);
 
+-- Tarea 8.14: ligas de amigos o abiertas (estas, de un mes y de una liga del Reto: `ligas.sql`)
+alter table public.leagues add column if not exists kind text not null default 'amigos';
+alter table public.leagues drop constraint if exists leagues_kind;
+alter table public.leagues add constraint leagues_kind check (kind in ('amigos', 'abierta'));
+alter table public.leagues add column if not exists month text;      -- 'YYYY-MM' (solo las abiertas)
+alter table public.leagues add column if not exists tier smallint;   -- liga del Reto de quien la abrió, 0-7 (solo las abiertas)
+create index if not exists leagues_open on public.leagues (month, tier) where kind = 'abierta';
+
 alter table public.leagues enable row level security;          -- sin policy: nadie las lee ni escribe directamente
 alter table public.league_members enable row level security;
 
 -- ---------------------------------------------------------------------------------------------------------
 -- La tabla de un periodo
 
+-- Tarea 8.8: todas llevan ahora `p_porra_before` (las de antes se quitan para que no haya dos; con null por defecto, la
+-- web de antes sigue funcionando hasta que se publique la nueva)
+drop function if exists public.ranking_board(text, date, date, boolean, text, uuid, integer, integer, integer);
+drop function if exists public.ranking_profile(text, text, date, jsonb);
+-- Tarea 8.13: el perfil lleva su puesto en el general por puntos (`p_season`)
+drop function if exists public.ranking_profile(text, text, date, jsonb, date);
+drop function if exists public.league_mine(text, uuid, date, date, boolean);
+drop function if exists private.ranking_positions(date, date, boolean, uuid);
+drop function if exists private.ranking_totals(date, date, boolean, uuid);
+
 -- Lo que suma cada uno en un periodo: puntos, tiempo y cuándo llegó su último resultado. En una liga, todos sus
--- miembros (también quien aún no ha jugado, con 0 y `played` false).
-create or replace function private.ranking_totals(p_from date, p_to date, p_best5 boolean, p_league uuid)
+-- miembros (también quien aún no ha jugado, con 0 y `played` false). La Porra y el Quinteto, solo de las jornadas antes
+-- de `p_porra_before` (null = todas).
+create or replace function private.ranking_totals(p_from date, p_to date, p_best5 boolean, p_league uuid, p_porra_before date default null)
 returns table (user_id uuid, points integer, ms bigint, last_at timestamptz, played boolean)
 language sql
 stable
@@ -54,11 +76,20 @@ security definer
 set search_path = ''
 as $$
     with days as (
-        select r.user_id, r.day, sum(r.points)::integer as points, sum(r.total_ms)::bigint as ms, max(r.claimed_at) as last_at
-          from public.account_results r
-         where r.ranked and r.day between p_from and p_to
-           and (p_league is null or r.user_id in (select m.user_id from public.league_members m where m.league_id = p_league))
-         group by r.user_id, r.day
+        select x.user_id, x.day, sum(x.points)::integer as points, sum(x.ms)::bigint as ms, max(x.last_at) as last_at
+          from (
+              select r.user_id, r.day, r.points, r.total_ms::bigint as ms, r.claimed_at as last_at
+                from public.account_results r
+               where r.ranked and r.day between p_from and p_to
+              union all
+              select q.user_id, q.day, q.points, 0::bigint, q.last_at
+                from private.porra_days(p_from, p_to, p_porra_before) q
+              union all
+              select q.user_id, q.day, q.points, 0::bigint, q.last_at
+                from private.quinteto_days(p_from, p_to, p_porra_before) q
+          ) x
+         where p_league is null or x.user_id in (select m.user_id from public.league_members m where m.league_id = p_league)
+         group by x.user_id, x.day
     ), counted as (
         -- En la temporada, los 5 mejores días de cada semana (de lunes a domingo)
         select d.*, row_number() over (partition by d.user_id, date_trunc('week', d.day) order by d.points desc, d.ms asc, d.day asc) as n
@@ -75,10 +106,10 @@ as $$
       from public.league_members m
      where p_league is not null and m.league_id = p_league and not exists (select 1 from totals t where t.user_id = m.user_id);
 $$;
-revoke all on function private.ranking_totals(date, date, boolean, uuid) from public, anon, authenticated;
+revoke all on function private.ranking_totals(date, date, boolean, uuid, date) from public, anon, authenticated;
 
 -- Cada uno con su puesto (sin empates: el tiempo y la llegada los deshacen)
-create or replace function private.ranking_positions(p_from date, p_to date, p_best5 boolean, p_league uuid)
+create or replace function private.ranking_positions(p_from date, p_to date, p_best5 boolean, p_league uuid, p_porra_before date default null)
 returns table (user_id uuid, pos bigint, points integer, played boolean)
 language sql
 stable
@@ -88,17 +119,19 @@ as $$
     select t.user_id,
            row_number() over (order by t.points desc, t.played desc, t.ms asc, t.last_at asc nulls last, a.alias_key asc) as pos,
            t.points, t.played
-      from private.ranking_totals(p_from, p_to, p_best5, p_league) t
+      from private.ranking_totals(p_from, p_to, p_best5, p_league, p_porra_before) t
       join public.accounts a on a.user_id = t.user_id;
 $$;
-revoke all on function private.ranking_positions(date, date, boolean, uuid) from public, anon, authenticated;
+revoke all on function private.ranking_positions(date, date, boolean, uuid, date) from public, anon, authenticated;
 
 -- La tabla de un periodo (del general o de una liga): los `p_top` primeros, tu puesto con los `p_around` de alrededor y
 -- tu puesto con lo de hasta ayer (para "has subido"), cuántos hay y, sin sesión, en qué puesto irías con `p_points`.
--- {status: 'ok', total, rows: [{pos, alias, points, elo, elo_season, me}], me: {pos, points, prior}|null, as, league}
+-- {status: 'ok', total, rows: [{pos, alias, points, elo, elo_season, seal, me}], me: {pos, points, prior}|null, as, league}
+-- (`seal` = su mejor pieza, Tarea 8.7: la escribe premios.sql al repartir)
 -- En una liga hace falta ser miembro: {status: 'not-member'|'not-found'}.
 create or replace function public.ranking_board(
-    p_secret text, p_from date, p_to date, p_best5 boolean, p_league text, p_user uuid, p_top integer, p_around integer, p_points integer
+    p_secret text, p_from date, p_to date, p_best5 boolean, p_league text, p_user uuid, p_top integer, p_around integer, p_points integer,
+    p_porra_before date default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -131,11 +164,11 @@ begin
     end if;
 
     with ranked as materialized (
-        select * from private.ranking_positions(p_from, p_to, p_best5, v_league_id)
+        select * from private.ranking_positions(p_from, p_to, p_best5, v_league_id, p_porra_before)
     ), mine as (
         select r.pos from ranked r where r.user_id = p_user and r.played
     ), picked as (
-        select r.*, a.alias, a.elo, a.elo_season
+        select r.*, a.alias, a.elo, a.elo_season, a.seal
           from ranked r
           join public.accounts a on a.user_id = r.user_id
          where r.pos <= p_top or r.pos between (select m.pos from mine m) - p_around and (select m.pos from mine m) + p_around
@@ -144,7 +177,7 @@ begin
                'status', 'ok',
                'total', (select count(*) from ranked),
                'rows', coalesce((select jsonb_agg(jsonb_build_object(
-                           'pos', p.pos, 'alias', p.alias, 'points', p.points, 'elo', p.elo, 'elo_season', p.elo_season,
+                           'pos', p.pos, 'alias', p.alias, 'points', p.points, 'elo', p.elo, 'elo_season', p.elo_season, 'seal', p.seal,
                            'me', p.user_id is not distinct from p_user
                        ) order by p.pos) from picked p), '[]'::jsonb),
                'as', case when p_points is null then null else (select count(*) + 1 from ranked r where r.played and r.points > p_points) end,
@@ -153,7 +186,7 @@ begin
 
     -- Tu puesto con lo de hasta ayer, para "has subido" (en "Hoy" no hay ayer)
     if jsonb_typeof(v_result -> 'me') = 'object' and p_to > p_from then
-        select r.pos into v_prior from private.ranking_positions(p_from, p_to - 1, p_best5, v_league_id) r where r.user_id = p_user and r.played;
+        select r.pos into v_prior from private.ranking_positions(p_from, p_to - 1, p_best5, v_league_id, p_porra_before) r where r.user_id = p_user and r.played;
         v_result := jsonb_set(v_result, '{me,prior}', coalesce(to_jsonb(v_prior), 'null'::jsonb));
     end if;
 
@@ -164,10 +197,14 @@ begin
 end;
 $$;
 
--- El perfil de un alias (al tocarlo en el ranking): {alias, created_at, elo, elo_season, days, places} o null.
+-- El perfil de un alias (al tocarlo en el ranking): {alias, created_at, elo, elo_season, days, places, place} o null.
+-- `place` (Tarea 8.13) = su puesto en el general por los puntos del Reto de `p_season` ({pos, total}; null si no ha jugado
+-- el Reto esta temporada).
 -- `days` = los días que ha jugado algún reto en el último año (para su racha); `places` = su puesto en el general en cada
 -- periodo de `p_periods` ([{id, from, to, best5}]): {id: {pos, points, total}} (sin puesto si no puntúa en él).
-create or replace function public.ranking_profile(p_secret text, p_alias_key text, p_today date, p_periods jsonb) returns jsonb
+create or replace function public.ranking_profile(
+    p_secret text, p_alias_key text, p_today date, p_periods jsonb, p_porra_before date default null, p_season integer default null
+) returns jsonb
 language plpgsql
 security definer
 set search_path = ''
@@ -196,7 +233,7 @@ begin
             raise exception 'Periodo no válido';
         end if;
         with ranked as materialized (
-            select * from private.ranking_positions(v_from, v_to, coalesce((v_period ->> 'best5')::boolean, false), null)
+            select * from private.ranking_positions(v_from, v_to, coalesce((v_period ->> 'best5')::boolean, false), null, p_porra_before)
         )
         select jsonb_build_object(
                    'total', (select count(*) from ranked),
@@ -216,8 +253,63 @@ begin
               from (select distinct r.day from public.account_results r
                      where r.user_id = v_account.user_id and r.day > p_today - 400 and r.day <= p_today) d
         ), '[]'::jsonb),
-        'places', v_places
+        'places', v_places,
+        'place', case when p_season is null or v_account.elo_season is distinct from p_season then null else jsonb_build_object(
+            'pos', (select count(*) + 1 from public.accounts a
+                     where a.elo_season = p_season and (a.elo > v_account.elo or (a.elo = v_account.elo and a.alias_key < v_account.alias_key))),
+            'total', (select count(*) from public.accounts a where a.elo_season = p_season)
+        ) end
     );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------------------
+-- Tarea 8.13: el ranking general, por los puntos del Reto
+
+create index if not exists accounts_reto_points on public.accounts (elo_season, elo desc);
+
+-- Los puntos del Reto de la temporada `p_season` de cada cuenta (`accounts.elo`, que guarda la web con `account_set_elo`
+-- al apuntar cada resultado; `elo_season` = la temporada de su último Reto). Quien aún no ha jugado el Reto esta temporada
+-- no sale. A igualdad de puntos, por orden alfabético del alias. Los `p_top` primeros y tu puesto con los `p_around` de
+-- alrededor; sin sesión, en qué puesto irías con `p_points`.
+-- {total, rows: [{pos, alias, points, elo, elo_season, seal, me}], me: {pos, points}|null, as}
+create or replace function public.ranking_puntos(p_secret text, p_season integer, p_user uuid, p_top integer, p_around integer, p_points integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_result jsonb;
+begin
+    perform private.gm_check_secret(p_secret);
+    if p_season is null or p_season < 2000 or p_season > 3000 then
+        raise exception 'Temporada no válida';
+    end if;
+    p_top := least(greatest(coalesce(p_top, 10), 1), 50);
+    p_around := least(greatest(coalesce(p_around, 2), 0), 5);
+
+    with ranked as materialized (
+        select a.user_id, a.alias, a.elo, a.elo_season, a.seal,
+               row_number() over (order by a.elo desc, a.alias_key asc) as pos
+          from public.accounts a
+         where a.elo_season = p_season
+    ), mine as (
+        select r.pos from ranked r where r.user_id = p_user
+    ), picked as (
+        select r.* from ranked r
+         where r.pos <= p_top or r.pos between (select m.pos from mine m) - p_around and (select m.pos from mine m) + p_around
+    )
+    select jsonb_build_object(
+               'total', (select count(*) from ranked),
+               'rows', coalesce((select jsonb_agg(jsonb_build_object(
+                           'pos', p.pos, 'alias', p.alias, 'points', p.elo, 'elo', p.elo, 'elo_season', p.elo_season, 'seal', p.seal,
+                           'me', p.user_id is not distinct from p_user
+                       ) order by p.pos) from picked p), '[]'::jsonb),
+               'as', case when p_points is null then null else (select count(*) + 1 from ranked r where r.elo > p_points) end,
+               'me', (select jsonb_build_object('pos', r.pos, 'points', r.elo) from ranked r where r.user_id = p_user)
+           ) into v_result;
+    return v_result;
 end;
 $$;
 
@@ -280,6 +372,10 @@ begin
     if exists (select 1 from public.league_members m where m.league_id = v_league.id and m.user_id = p_user) then
         return jsonb_build_object('status', 'already', 'name', v_league.name);
     end if;
+    -- Tarea 8.14: a las abiertas solo se entra con "Entrar en una liga abierta" (`league_open_join`, de tu nivel)
+    if v_league.kind = 'abierta' then
+        return jsonb_build_object('status', 'not-found');
+    end if;
     if (select count(*) from public.league_members m where m.league_id = v_league.id) >= 100 then
         return jsonb_build_object('status', 'full', 'name', v_league.name);
     end if;
@@ -331,7 +427,7 @@ $$;
 
 -- Tus ligas, cada una con tu puesto y el líder en el periodo dado:
 -- [{code, name, members, pos, points, leader, leader_points, joined_at}], de la más reciente a la más antigua
-create or replace function public.league_mine(p_secret text, p_user uuid, p_from date, p_to date, p_best5 boolean) returns jsonb
+create or replace function public.league_mine(p_secret text, p_user uuid, p_from date, p_to date, p_best5 boolean, p_porra_before date default null) returns jsonb
 language plpgsql
 security definer
 set search_path = ''
@@ -353,7 +449,7 @@ begin
          order by m.joined_at desc
     loop
         with ranked as materialized (
-            select * from private.ranking_positions(p_from, p_to, p_best5, v_league.id)
+            select * from private.ranking_positions(p_from, p_to, p_best5, v_league.id, p_porra_before)
         )
         select jsonb_build_object(
                    'code', v_league.code, 'name', v_league.name, 'joined_at', v_league.joined_at,
@@ -369,20 +465,22 @@ begin
 end;
 $$;
 
-revoke all on function public.ranking_board(text, date, date, boolean, text, uuid, integer, integer, integer) from public;
-revoke all on function public.ranking_profile(text, text, date, jsonb) from public;
+revoke all on function public.ranking_board(text, date, date, boolean, text, uuid, integer, integer, integer, date) from public;
+revoke all on function public.ranking_profile(text, text, date, jsonb, date, integer) from public;
+revoke all on function public.ranking_puntos(text, integer, uuid, integer, integer, integer) from public;
 revoke all on function public.league_create(text, uuid, text, text) from public;
 revoke all on function public.league_join(text, uuid, text) from public;
 revoke all on function public.league_leave(text, uuid, text) from public;
 revoke all on function public.league_info(text, text) from public;
-revoke all on function public.league_mine(text, uuid, date, date, boolean) from public;
-grant execute on function public.ranking_board(text, date, date, boolean, text, uuid, integer, integer, integer) to anon, authenticated;
-grant execute on function public.ranking_profile(text, text, date, jsonb) to anon, authenticated;
+revoke all on function public.league_mine(text, uuid, date, date, boolean, date) from public;
+grant execute on function public.ranking_board(text, date, date, boolean, text, uuid, integer, integer, integer, date) to anon, authenticated;
+grant execute on function public.ranking_profile(text, text, date, jsonb, date, integer) to anon, authenticated;
+grant execute on function public.ranking_puntos(text, integer, uuid, integer, integer, integer) to anon, authenticated;
 grant execute on function public.league_create(text, uuid, text, text) to anon, authenticated;
 grant execute on function public.league_join(text, uuid, text) to anon, authenticated;
 grant execute on function public.league_leave(text, uuid, text) to anon, authenticated;
 grant execute on function public.league_info(text, text) to anon, authenticated;
-grant execute on function public.league_mine(text, uuid, date, date, boolean) to anon, authenticated;
+grant execute on function public.league_mine(text, uuid, date, date, boolean, date) to anon, authenticated;
 
 -- El ranking del mes, a mano:
 --   select a.alias, sum(r.points) as puntos, sum(r.total_ms) / 1000 as segundos

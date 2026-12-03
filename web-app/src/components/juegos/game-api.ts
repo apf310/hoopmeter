@@ -1,4 +1,4 @@
-// Llamadas a los retos que se juegan con calma (Adivina el jugador y Carrera oculta): errores con su código y texto.
+// Llamadas a los retos que se juegan con calma (Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego): errores con su código y texto.
 import { sessionHeaders } from "@/lib/account-store";
 
 export class ApiError extends Error {

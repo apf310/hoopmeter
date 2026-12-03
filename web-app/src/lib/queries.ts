@@ -70,7 +70,7 @@ export async function getStandingsBefore(): Promise<StandingsBefore> {
 }
 
 /** Última jornada con algún partido ya empezado: basta una fila del calendario. */
-async function getLastStartedDay(): Promise<string | null> {
+export async function getLastStartedDay(): Promise<string | null> {
   const now = Date.now();
   const { data, error } = await getSupabase()
     .from("games")
@@ -242,6 +242,22 @@ export async function getScoredGames(): Promise<ScoredGame[]> {
       .order("id")
       .range(from, to)
   );
+}
+
+/**
+ * Nota de Hoopmeter de unos partidos (Pasaporte, Tarea 8.12): solo id y nota de los ya terminados. La pide el pasaporte
+ * en Nivel 2 o 3; el marcador ni siquiera sale de la base de datos.
+ */
+export async function getExcitementScores(ids: readonly string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await getSupabase()
+    .from("games")
+    .select("id, excitement_score")
+    .in("id", [...ids])
+    .eq("status", "Final")
+    .not("excitement_score", "is", null);
+  if (error) throw new Error(`Error cargando notas: ${error.message}`);
+  return new Map((data as { id: string; excitement_score: number }[]).map((g) => [g.id, g.excitement_score]));
 }
 
 /** Partidos sin nota de las últimas horas y los próximos: hasta cuándo valen las notas guardadas (`scoresWindow`). */

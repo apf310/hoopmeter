@@ -1,21 +1,29 @@
-// Ranking de los Juegos (Tarea 8.6): el general de toda la app y las ligas privadas, con los mismos puntos (se juega una
-// vez y cuenta en todas partes). Puro y sin dependencias de React (tests con `node --test`).
+// Ranking de los Juegos (Tarea 8.6): el general de toda la app y las ligas privadas. Puro y sin dependencias de React
+// (tests con `node --test`).
+//
+// Tarea 8.13: el **ranking general** es el de los puntos del Reto de esta temporada (los que dan la liga, `reto.ts`),
+// guardados en cada cuenta (`accounts.elo`, que ya no es un ELO) y ordenados por `ranking_puntos` (`ranking.sql`). Lo de
+// abajo (periodos, Porra y Quinteto) queda para las ligas privadas hasta que la Tarea 8.14 les dé sus propios retos.
 //
 // La tabla la calcula la base de datos (`backend-data/ranking.sql`) con las fechas y las reglas de aquí:
-//   - Periodos: Hoy, Semana (de lunes a domingo), Mes y Temporada (desde el 1 de octubre, con el ELO). Los tres primeros
+//   - Periodos: Hoy, Semana (de lunes a domingo), Mes y Temporada (desde el 1 de octubre, como el Reto). Los tres primeros
 //     empiezan de cero; la temporada suma los 5 mejores días de cada semana (faltar un día no hunde a nadie). Los días
 //     son los del reto (cambian a las 7:00 de España).
-//   - Puntos de un día = los de sus tres retos (60 + 20 + 20 como mucho).
+//   - Puntos de un día = los de sus cinco retos (60 + 20 × 4 como mucho) y los de la Porra (2 + 1 por partido) y el Quinteto
+//     (1 por cada 5 de valoración) de esa noche.
 //   - Empates: menos tiempo de respuesta (el de ¿Más o menos?, medido en el servidor), después quien llegó antes.
 //   - Solo cuentan las partidas empezadas con la sesión abierta (decidido el 28-nov): con sesión hay una sola partida
 //     por cuenta, reto y día (si se corta, se sigue donde iba), así que nadie puede quedarse con la mejor de varias. Lo
-//     jugado sin cuenta pasa a ella para el ELO y la racha, pero no puntúa (`countsForRanking`).
-// Ningún reto depende de partidos: el ranking se ve igual en los tres niveles de spoilers. Cuando lleguen la Porra y el
-// Quinteto (Tareas 8.8 y 8.9), sus puntos se verán en los Niveles 1 y 2 "antes de la jornada" (como la clasificación).
-import { divisionOf, challengeStart, formatCountdown, type ChallengeResult } from "./games.ts";
-import { eloSeason, seasonReset } from "./elo.ts";
+//     jugado sin cuenta pasa a ella para los puntos del Reto y la racha, pero no puntúa (`countsForRanking`).
+// Los cinco retos no dependen de partidos; la Porra (Tarea 8.8, `porra.ts`) y el Quinteto (Tarea 8.9, `quinteto.ts`) sí: en
+// los Niveles 1 y 2 sus puntos solo suman las jornadas anteriores a la última empezada ("antes de la jornada", como la
+// clasificación) y al día solo en el Nivel 3 (`porraBefore` de cada tabla, que vale para los dos).
+import { challengeStart, formatCountdown, type ChallengeResult } from "./games.ts";
+import { ligaOf, retoSeason, storedPoints, type LigaId } from "./reto.ts";
 import { addDays, formatDayMonth } from "./game-day.ts";
 import { isOffensive, normalizeForFilter } from "./alias.ts";
+import type { Piece, PieceId } from "./prizes.ts";
+import type { LeagueGame, LeagueKind, RapidoGame } from "./liga-retos.ts";
 
 export type PeriodId = "hoy" | "semana" | "mes" | "temporada";
 
@@ -72,7 +80,7 @@ export function periodRange(period: PeriodId, day: string): PeriodRange {
     case "mes":
       return { period, from: `${day.slice(0, 8)}01`, to: day, last: monthEnd(day), best5: false };
     case "temporada": {
-      const season = eloSeason(day);
+      const season = retoSeason(day);
       return { period, from: `${season}-10-01`, to: day, last: `${season + 1}-09-30`, best5: true };
     }
   }
@@ -113,7 +121,7 @@ export function closesText(range: PeriodRange, now: number): string {
   }
   if (range.period === "semana") return left === 1 ? "Cierra mañana" : "Cierra el domingo";
   if (range.period === "temporada") return `Hasta el ${formatDayMonth(range.last, "long")}`;
-  return `Quedan ${left} días`;
+  return left === 1 ? "Cierra mañana" : `Quedan ${left} días`;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -121,7 +129,7 @@ export function closesText(range: PeriodRange, now: number): string {
 
 type DayPoints = { day: string; points: number };
 
-/** Los puntos de cada día (sus tres retos), en orden. */
+/** Los puntos de cada día (sus cinco retos), en orden. */
 export function dayTotals(results: readonly Pick<ChallengeResult, "day" | "points">[], range: Pick<PeriodRange, "from" | "to">): DayPoints[] {
   const byDay = new Map<string, number>();
   for (const r of results) {
@@ -161,24 +169,24 @@ export function countsForRanking({ receiptUser, user, day, at }: { receiptUser: 
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Premios en juego (Tarea 8.7: piezas propias, irrepetibles, con el alias grabado)
+// Premios en juego (Tareas 8.7 y 8.15, `prizes.ts`: piezas propias, irrepetibles, con el alias grabado; pueden ganarlas
+// las cuentas con una semana o más)
 
-/** Ligas con premio: el campeón de la semana de cada liga de 5 o más. */
+/** Ligas con premio: las de 5 o más. */
 export const LEAGUE_PRIZE_MIN = 5;
 
-export type Prize = { piece: "pulso" | "parque" | "prisma" | "espiral"; name: string; text: string };
+export type Prize = { piece: "parque" | "espiral"; name: string; text: string };
 
-const PRIZES: Record<PeriodId, Prize> = {
-  hoy: { piece: "pulso", name: "Pulso", text: "Pulso para el 1.º" },
-  semana: { piece: "parque", name: "Parqué", text: "Parqué para el 1.º" },
-  mes: { piece: "prisma", name: "Prisma", text: "Prisma para el podio" },
-  temporada: { piece: "espiral", name: "Espiral", text: "Espiral para el 1.º y podio" },
-};
-
-/** Lo que se lleva el ganador del periodo; en una liga, solo el de la semana en las de 5 o más. */
-export function prizeOf(period: PeriodId, league: { members: number } | null): Prize | null {
-  if (!league) return PRIZES[period];
-  return period === "semana" && league.members >= LEAGUE_PRIZE_MIN ? { ...PRIZES.semana, text: "Parqué para el 1.º de la liga" } : null;
+/**
+ * Lo que se lleva el ganador del periodo: en el general (la temporada), la Espiral para el podio; en una liga de 5 o
+ * más, el Parqué para el 1.º de la semana y, en las de amigos, la Espiral para el 1.º de la temporada.
+ */
+export function prizeOf(period: PeriodId, league: { members: number; kind?: string } | null): Prize | null {
+  if (!league) return period === "temporada" ? { piece: "espiral", name: "Espiral", text: "Espiral para el podio" } : null;
+  if (league.members < LEAGUE_PRIZE_MIN) return null;
+  if (period === "semana") return { piece: "parque", name: "Parqué", text: "Parqué para el 1.º de la semana" };
+  if (period === "temporada" && league.kind !== "abierta") return { piece: "espiral", name: "Espiral", text: "Espiral para el 1.º" };
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -189,10 +197,22 @@ export type BoardRow = {
   rank: number;
   alias: string;
   points: number;
-  /** División por su ELO (la calcula el servidor con los resultados de la cuenta). */
-  division: string;
+  /** Su liga por los puntos del Reto (Tarea 8.13: la calcula el servidor con los resultados de la cuenta). */
+  liga: LigaId;
+  /** Su mejor pieza (Tarea 8.7), junto al alias. */
+  seal?: PieceId;
   me: boolean;
+  /** En una liga (Tarea 8.14): cuántos de los 2 retos de hoy ha hecho (sin sus puntos hasta que juegues tú). */
+  today?: number;
 };
+
+/** Los 2 retos de hoy de una liga (Tarea 8.14). */
+export type LeagueSlotsToday = { rapido: RapidoGame; noche: LeagueGame };
+
+/** Lo tuyo de hoy en una liga: si ya has hecho cada reto y sus puntos (los rápidos; la Porra y el Quinteto, al acabar la noche). */
+export type MyToday = { rapido: boolean; noche: boolean; rapidoPoints: number | null; nochePoints: number | null };
+
+export type BoardLeague = { code: string; name: string; members: number; kind: LeagueKind; month: string | null };
 
 export type Board = {
   period: PeriodId;
@@ -207,7 +227,16 @@ export type Board = {
   me: { rank: number; points: number; prior: number | null } | null;
   /** Sin cuenta: en qué puesto irías con tus puntos del dispositivo. */
   as: number | null;
-  league: { code: string; name: string; members: number } | null;
+  league: BoardLeague | null;
+  /** En una liga (Tarea 8.14): sus 2 retos de hoy, lo tuyo de hoy y si lo de hoy de los demás aún no suma (no has jugado el rápido). */
+  slots?: LeagueSlotsToday;
+  mine?: MyToday | null;
+  hidden?: boolean;
+  /**
+   * Tareas 8.8 y 8.9: la Porra y el Quinteto solo suman las jornadas anteriores a esta (Niveles 1 y 2: "antes de la jornada"); null = al día
+   * (Nivel 3).
+   */
+  porraBefore: string | null;
 };
 
 export type Place = { rank: number | null; points: number; total: number };
@@ -217,22 +246,32 @@ export type Profile = {
   alias: string;
   /** Mes de alta ("2026-11"): nada más exacto. */
   since: string;
-  elo: number;
-  division: string;
+  /** Puntos del Reto esta temporada y su liga (Tarea 8.13). */
+  points: number;
+  liga: LigaId;
   /** Días de racha (cualquier reto cuenta, como en la tuya). */
   streak: number;
-  /** Su puesto en el general en cada periodo. */
-  places: Record<PeriodId, Place>;
+  /** Su puesto en el ranking general (por puntos, esta temporada); sin puesto si aún no ha jugado el Reto esta temporada. */
+  place: Place;
+  /** Su vitrina (Tarea 8.7): las tres piezas que eligió (o sus tres mejores) y cuántas tiene. */
+  showcase: Piece[];
+  pieces: number;
 };
 
 export type MyLeague = {
   code: string;
   name: string;
   members: number;
-  /** Tu puesto en el periodo (null si aún no puntúas). */
+  /** Tarea 8.14: de amigos o abierta (de un mes). */
+  kind: LeagueKind;
+  month: string | null;
+  /** Tu puesto en su periodo principal: la temporada (las abiertas, el mes); null si aún no puntúas. */
   rank: number | null;
   points: number;
   leader: { alias: string; points: number } | null;
+  /** Sus 2 retos de hoy y si ya los has hecho. */
+  slots: LeagueSlotsToday | null;
+  done: { rapido: boolean; noche: boolean };
 };
 
 /** "En Hoopmeter desde noviembre de 2026". */
@@ -281,12 +320,11 @@ export function movementOf(prior: number | null, now: number): Movement {
   return prior > now ? { kind: "up", places: prior - now } : prior < now ? { kind: "down", places: now - prior } : { kind: "same", places: 0 };
 }
 
-/** El ELO de una cuenta guardado con la temporada de su último reto: si es de otra, ya con el reinicio de octubre. */
-export function storedElo(elo: number, season: number | null, day: string): number {
-  return season !== null && season < eloSeason(day) ? seasonReset(elo) : elo;
-}
+/** La liga de una cuenta por sus puntos guardados (con el reinicio de octubre si su último Reto es de otra temporada). */
+export const ligaIdOf = (points: number, season: number | null, day: string): LigaId => ligaOf(storedPoints(points, season, day)).liga.id;
 
-export const divisionIdOf = (elo: number, season: number | null, day: string): string => divisionOf(storedElo(elo, season, day)).division.id;
+/** La temporada del ranking general de un día (2026 = del 1-oct-2026 al 30-sep-2027). */
+export const rankingSeason = (day: string): number => retoSeason(day);
 
 // ---------------------------------------------------------------------------------------------------------
 // Ligas privadas: por enlace, con código secreto (nunca se listan)

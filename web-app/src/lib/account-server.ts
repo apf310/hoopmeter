@@ -3,11 +3,13 @@
 // La base de datos se fía de lo que le diga la web (con la clave del GM): por eso aquí se comprueba siempre el token de
 // la sesión con Supabase Auth antes de pasar el id del usuario, y los resultados solo llegan con recibo válido.
 import { accountFromRow, resultsFromRows, type AccountView } from "./account";
-import { eloOf, eloSeason } from "./elo";
+import { puntosOf, retoSeason, RETO_ID } from "./reto";
 import { verifyReceipt, receiptKey, type Receipt } from "./game-receipt";
 import { callGameDb, gameSecret } from "./game-runs";
 import { parseFavorites, type Favorites } from "./favorites";
-import type { ChallengeResult } from "./games";
+import { entriesFromRows, type PassportChange, type PassportEntry } from "./pasaporte";
+import { challengeDay, type ChallengeResult } from "./games";
+import { keepLigaPrizes, keepStreakPrizes } from "./prizes-server";
 import { countsForRanking } from "./ranking";
 import { getSupabase } from "./supabase";
 
@@ -44,24 +46,30 @@ const db = (name: string, args: Record<string, unknown>) => callGameDb(name, { p
 export async function getAccount(user: string): Promise<AccountView | null> {
   const row = await db("account_get", { p_user: user });
   const account = accountFromRow(row);
-  if (account) await keepElo(user, account.results, row as { elo?: unknown; elo_season?: unknown });
+  if (account) {
+    await keepPoints(user, account.results, row as { elo?: unknown; elo_season?: unknown });
+    // Tarea 8.7: la Constancia, con la misma racha que ve el usuario; Tarea 8.15: la cancha y los puntos de cada temporada
+    await keepStreakPrizes(user, account.results, challengeDay(Date.now()));
+    await keepLigaPrizes(user, account.results);
+  }
   return account;
 }
 
 /**
- * El ELO de la cuenta lo calcula el servidor con sus propios resultados (y el par que tenían al apuntarlos), igual que el
- * dispositivo, y lo guarda con la temporada de su último reto: el ranking enseña la división de cada uno (Tarea 8.6).
- * Nunca hace fallar la petición: si no se guarda, se guarda la próxima vez.
+ * Los puntos del Reto de la cuenta (Tarea 8.13) los calcula el servidor con sus propios resultados, igual que el
+ * dispositivo (`puntosOf`), y los guarda con la temporada de su último Reto: con ellos se ordena el ranking general y se
+ * enseña la liga de cada uno. Van en `accounts.elo` (la columna de cuando era un ELO). Nunca hace fallar la petición: si no
+ * se guardan, se guardan la próxima vez.
  */
-async function keepElo(user: string, results: readonly ChallengeResult[], stored?: { elo?: unknown; elo_season?: unknown }) {
-  const { elo } = eloOf(results);
-  const last = results.reduce((max, r) => (r.day > max ? r.day : max), "");
-  const season = last ? eloSeason(last) : null;
-  if (stored && stored.elo === elo && (stored.elo_season ?? null) === season) return;
+async function keepPoints(user: string, results: readonly ChallengeResult[], stored?: { elo?: unknown; elo_season?: unknown }) {
+  const { points } = puntosOf(results);
+  const last = results.reduce((max, r) => (r.game === RETO_ID && r.day > max ? r.day : max), "");
+  const season = last ? retoSeason(last) : null;
+  if (stored && stored.elo === points && (stored.elo_season ?? null) === season) return;
   try {
-    await db("account_set_elo", { p_user: user, p_elo: elo, p_season: season });
+    await db("account_set_elo", { p_user: user, p_elo: points, p_season: season });
   } catch (error) {
-    console.error("[cuenta] ELO sin guardar:", error instanceof Error ? error.message : error);
+    console.error("[cuenta] puntos sin guardar:", error instanceof Error ? error.message : error);
   }
 }
 
@@ -78,7 +86,7 @@ export async function renameAccount(user: string, alias: string, key: string): P
   return { status: result?.status === "taken" ? "taken" : result?.status === "same" ? "same" : "ok" };
 }
 
-/** Máximo de recibos de una vez: más de un año jugando los tres retos cada día. */
+/** Máximo de recibos de una vez: unos tres meses jugando los cinco retos cada día. */
 export const MAX_CLAIM = 500;
 
 /**
@@ -106,7 +114,11 @@ export async function claimResults(user: string, tokens: readonly unknown[], now
     ranked: countsForRanking({ receiptUser: r.user, user, day: r.day, at: now }),
   }));
   const results = resultsFromRows(await db("account_claim", { p_user: user, p_results: rows }));
-  if (rows.length > 0) await keepElo(user, results);
+  if (rows.length > 0) {
+    await keepPoints(user, results);
+    await keepStreakPrizes(user, results, challengeDay(now));
+    await keepLigaPrizes(user, results);
+  }
   return results;
 }
 
@@ -115,6 +127,14 @@ export async function saveFavorites(user: string, favorites: Favorites, at: numb
   const saved = (await db("account_favorites", { p_user: user, p_favorites: favorites, p_at: at })) as { favorites?: unknown; favorites_at?: unknown } | null;
   const savedAt = typeof saved?.favorites_at === "number" ? saved.favorites_at : at;
   return { favorites: parseFavorites(JSON.stringify(saved?.favorites ?? null)), at: savedAt };
+}
+
+/**
+ * El pasaporte (Tarea 8.12): apunta los cambios (para cada partido gana el más reciente) y devuelve todo el de la cuenta.
+ * Jornada, hora y equipos los pone la base de datos con el calendario; "Testigo" solo vale en un partido con 9,5 o más.
+ */
+export async function syncPassport(user: string, changes: readonly PassportChange[]): Promise<PassportEntry[]> {
+  return entriesFromRows(await db("passport_sync", { p_user: user, p_changes: changes }));
 }
 
 /** Borra la cuenta y el usuario de Auth (el id y el email de Google). */

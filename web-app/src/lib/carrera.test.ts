@@ -262,15 +262,14 @@ describe("carrera", () => {
     assert.equal(honours.get(2), undefined);
   });
 
-  it("puntos: 20/17/14/11/8/5 y la mitad con los equipos; sin acertar, 0", () => {
-    assert.deepEqual(POINTS_BY_GUESS, [20, 17, 14, 11, 8, 5]);
-    assert.deepEqual(POINTS_WITH_TEAMS, [10, 9, 7, 6, 4, 3]);
+  it("puntos (Tarea 8.14, sobre 10): 10/9/7/6/4/3 y la mitad con los equipos; sin acertar, 0", () => {
+    assert.deepEqual(POINTS_BY_GUESS, [10, 9, 7, 6, 4, 3]);
+    assert.deepEqual(POINTS_WITH_TEAMS, [5, 5, 4, 3, 2, 2]);
     assert.equal(POINTS_BY_GUESS.length, MAX_GUESSES);
-    // El tope del reto es el de la Tarea 8.6
     assert.equal(CHALLENGES.find((c) => c.id === "carrera")?.maxPoints, POINTS_BY_GUESS[0]);
-    assert.equal(pointsFor(1, true, false), 20);
-    assert.equal(pointsFor(1, true, true), 10);
-    assert.equal(pointsFor(6, true, true), 3);
+    assert.equal(pointsFor(1, true, false), 10);
+    assert.equal(pointsFor(1, true, true), 5);
+    assert.equal(pointsFor(6, true, true), 2);
     assert.equal(pointsFor(6, false, false), 0);
   });
 
@@ -295,7 +294,7 @@ describe("carrera", () => {
     assert.equal(view.clues.length, CLUE_ORDER.length);
     assert.equal(view.teams?.length, p.seasons.length);
     assert.equal(view.answer?.id, 1);
-    assert.deepEqual(view.summary, { points: 14, attempts: 3, solved: true, withTeams: false, rows: ["xxo"] });
+    assert.deepEqual(view.summary, { points: 7, attempts: 3, solved: true, withTeams: false, rows: ["xxo"] });
     // Acabada: nada más cuenta
     assert.deepEqual(playRun(run, p, run.answers.length, TEAMS_MOVE), { error: "out-of-order" });
   });
@@ -366,9 +365,9 @@ describe("carrera", () => {
     run = play(newRun(p), p, 1).state;
     const summary = outcome.summary!;
     const progress = parseProgress(serializeProgress(addResult(EMPTY_PROGRESS, { day: DAY, game: "carrera", points: summary.points, rows: summary.rows })));
-    assert.deepEqual(progress.results, [{ day: DAY, game: "carrera", points: 10, rows: ["c"] }]);
+    assert.deepEqual(progress.results, [{ day: DAY, game: "carrera", points: 5, rows: ["c"] }]);
     const text = shareText({ day: DAY, results: progress.results, streakDays: 1, url: "https://hoopmeter.com/juegos" });
-    assert.ok(text.includes("Carrera oculta · 10/20\n🟨"));
+    assert.ok(text.includes("Carrera oculta · 5/10\n🟨"));
     assert.ok(!text.includes("Jugador 1"));
   });
 });

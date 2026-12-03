@@ -1,20 +1,19 @@
 "use client";
 
-// Almacén de Juegos (Tarea 8.1) en localStorage: resultados de cada día (con su par, para el ELO, y su recibo) y racha.
+// Almacén de Juegos (Tarea 8.1) en localStorage: resultados de cada día (con su recibo), de los que salen los puntos del
+// Reto (Tarea 8.13) y la racha.
 // Solo guarda lo que el servidor de cada reto dio por bueno (Tareas 8.2-8.4); con la cuenta (8.5), mandan sus resultados
 // (`account-store.ts`). El nivel de spoilers nunca va aquí.
 import { useSyncExternalStore } from "react";
 import { mergeAccountResults } from "@/lib/account";
 import {
   addEndless,
-  addPar,
   addResult,
   addRun,
   challengeDay,
   dropReceipts,
   EMPTY_PROGRESS,
   GAMES_STORAGE_KEY,
-  missingPars,
   nextChallengeAt,
   parseProgress,
   serializeProgress,
@@ -75,10 +74,7 @@ function save(next: GamesProgress) {
   emit(next);
 }
 
-/**
- * Con la sesión abierta (Tarea 8.5), la cuenta se entera de cada resultado nuevo con recibo y lo apunta: true si lo ha
- * hecho (entonces el par lo pone el servidor).
- */
+/** Con la sesión abierta (Tarea 8.5), la cuenta se entera de cada resultado nuevo con recibo y lo apunta: true si lo ha hecho. */
 type ResultListener = (result: ChallengeResult) => Promise<boolean>;
 let resultListener: ResultListener | null = null;
 
@@ -86,21 +82,14 @@ export function setResultListener(listener: ResultListener | null) {
   resultListener = listener;
 }
 
-/**
- * Apunta el resultado que devolvió el servidor de un reto (un reto cuenta una vez al día) y después pide su par. Con la
- * sesión abierta, lo manda a la cuenta, que devuelve el par.
- */
+/** Apunta el resultado que devolvió el servidor de un reto (un reto cuenta una vez al día). Con la sesión abierta, lo manda a la cuenta. */
 export function recordResult(result: ChallengeResult) {
   const prev = snapshot();
   const next = addResult(prev, result);
-  if (next === prev) return fillPars(result.day);
+  if (next === prev) return;
   save(next);
   const added = next.results.find((r) => r.day === result.day && r.game === result.game);
-  if (!resultListener || !added?.receipt) return fillPars(result.day);
-  resultListener(added).then(
-    (saved) => saved || fillPars(result.day),
-    () => fillPars(result.day)
-  );
+  if (resultListener && added?.receipt) resultListener(added).catch(() => {});
 }
 
 /** Lo jugado ahora mismo (para la cuenta, fuera de React). */
@@ -120,42 +109,7 @@ export function forgetReceipts(sent: ReadonlySet<string>) {
   if (next !== prev) save(next);
 }
 
-// Días cuyo par ya se está pidiendo (una petición por día a la vez)
-const parRequests = new Set<string>();
-
-async function fetchPar(day: string): Promise<Partial<Record<ChallengeId, number>> | null> {
-  try {
-    const response = await fetch(`/api/juegos/par?day=${day}`);
-    if (!response.ok) return null;
-    const data = (await response.json()) as { par?: Partial<Record<ChallengeId, number>> };
-    return data.par ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Pide al servidor el par (lo que sacó la mitad de la gente) de los resultados de hoy y ayer que aún no lo tienen, y
- * lo apunta: con él se calcula el ELO (`elo.ts`). Si falla, se vuelve a intentar la próxima vez.
- */
-export function fillPars(today: string) {
-  const days = [...new Set(missingPars(snapshot(), today).map((r) => r.day))];
-  for (const day of days) {
-    if (parRequests.has(day)) continue;
-    parRequests.add(day);
-    fetchPar(day)
-      .then((par) => {
-        if (!par) return;
-        const prev = snapshot();
-        let next = prev;
-        for (const r of prev.results) if (r.day === day && typeof par[r.game] === "number") next = addPar(next, day, r.game, par[r.game]!);
-        if (next !== prev) save(next);
-      })
-      .finally(() => parRequests.delete(day));
-  }
-}
-
-/** Apunta el número de la partida de hoy de un reto, para seguirla al volver (Adivina el jugador, Carrera oculta). */
+/** Apunta el número de la partida de hoy de un reto, para seguirla al volver (el Reto, Carrera oculta, 3×3). */
 export function recordRun(game: ChallengeId, open: OpenRun) {
   const prev = snapshot();
   const next = addRun(prev, game, open);

@@ -203,14 +203,17 @@ export function chamfer(w: number, h: number, a: number): THREE.Vector2[] {
 
 // ---------------------------------------------------------------- materiales
 
-const METALS = {
+export const METALS = {
   gold: { color: "#f3bf58", roughness: 0.2 },
   silver: { color: "#e3e8f0", roughness: 0.17 },
+  bronze: { color: "#cf8450", roughness: 0.27 },
   steel: { color: "#8f9bac", roughness: 0.3 },
   dark: { color: "#2b3342", roughness: 0.34 },
 } as const;
 
-export const metal = (name: keyof typeof METALS, extra: THREE.MeshPhysicalMaterialParameters = {}) =>
+export type MetalName = keyof typeof METALS;
+
+export const metal = (name: MetalName, extra: THREE.MeshPhysicalMaterialParameters = {}) =>
   new THREE.MeshPhysicalMaterial({ metalness: 1, ...METALS[name], ...extra });
 
 export function shadowed<T extends THREE.Object3D>(object: T): T {

@@ -6,8 +6,8 @@
 //
 // Al abrir la app con sesión: se pide la cuenta (`/api/cuenta`, que comprueba el token), se suben los favoritos si son
 // más recientes (o bajan los de la cuenta), se mandan los recibos de lo jugado sin cuenta y los resultados de la cuenta
-// pasan al dispositivo (mandan ellos). Con la sesión abierta, cada reto acabado y cada cambio de favoritos van a la cuenta
-// al momento. El nivel de spoilers nunca pasa por aquí: la app sigue abriéndose en "Todo oculto".
+// pasan al dispositivo (mandan ellos); el pasaporte (Tarea 8.12) sube sus cambios y baja los de tus otros dispositivos.
+// Con la sesión abierta, cada reto acabado y cada cambio de favoritos o del pasaporte van a la cuenta al momento. El nivel de spoilers nunca pasa por aquí: la app sigue abriéndose en "Todo oculto".
 import { useSyncExternalStore } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -24,6 +24,8 @@ import { parseFavorites, sameFavorites } from "@/lib/favorites";
 import { forgetReceipts, gamesProgressNow, replaceGameResults, setResultListener } from "@/lib/games-store";
 import { parseProgress, type ChallengeResult } from "@/lib/games";
 import { closeAuthBrowser, isNativeApp, openAuthBrowser } from "@/lib/native";
+import { entriesFromRows, pendingChanges, SYNC_BATCH } from "@/lib/pasaporte";
+import { devicePassport, mergeAccountPassport, setPassportEditListener } from "@/lib/pasaporte-store";
 
 export type AccountState =
   /** En el servidor y al hidratar: aún no se sabe. */
@@ -190,6 +192,19 @@ async function pushFavorites(account: AccountView, favorites: AccountView["favor
   return next;
 }
 
+/**
+ * El pasaporte (Tarea 8.12): sube los cambios pendientes (por tandas) y baja todo lo de la cuenta; para cada partido gana
+ * el cambio más reciente. Sin cambios pendientes, solo baja lo de tus otros dispositivos.
+ */
+async function syncPassport(): Promise<void> {
+  for (let round = 0; round < 10; round++) {
+    const changes = pendingChanges(devicePassport());
+    const { entries } = await call<{ entries: unknown }>("POST", { action: "passport", changes });
+    mergeAccountPassport(entriesFromRows(entries), new Map(changes.map((c) => [c.game, c.at])));
+    if (changes.length < SYNC_BATCH) return;
+  }
+}
+
 /** Junta lo del dispositivo y la cuenta. `linking` = acaba de entrar desde este dispositivo: los favoritos se juntan. */
 async function sync(account: AccountView, linking: boolean): Promise<AccountView> {
   let next = account;
@@ -206,6 +221,11 @@ async function sync(account: AccountView, linking: boolean): Promise<AccountView
     console.error("[cuenta] resultados sin mandar:", messageOf(error));
   }
   replaceGameResults(next.results);
+  try {
+    await syncPassport();
+  } catch (error) {
+    console.error("[cuenta] pasaporte sin sincronizar:", messageOf(error));
+  }
   lastSync = Date.now();
   return next;
 }
@@ -268,6 +288,19 @@ function onFavoritesEdited() {
   }, 800);
 }
 
+let passportTimer: ReturnType<typeof setTimeout> | null = null;
+
+function onPassportEdited() {
+  if (state.status !== "ready") return;
+  if (passportTimer) clearTimeout(passportTimer);
+  passportTimer = setTimeout(() => {
+    passportTimer = null;
+    if (state.status !== "ready") return;
+    // Sin conexión: se queda pendiente y sube al volver a abrir la app
+    syncPassport().catch((error) => console.error("[cuenta] pasaporte sin subir:", messageOf(error)));
+  }, 800);
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Lo que usan las pantallas
 
@@ -279,6 +312,7 @@ export function startAccount() {
   started = true;
   setResultListener(onResult);
   setFavoritesEditListener(onFavoritesEdited);
+  setPassportEditListener(onPassportEdited);
   // Ya está entrando (vuelta de Google en `/cuenta`): no hay que pedir nada más
   if (state.status !== "unknown") return;
   if (!hasStoredSession()) return set({ status: "signed-out" });

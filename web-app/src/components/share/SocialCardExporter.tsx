@@ -5,6 +5,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { toBlob, toCanvas } from "html-to-image";
 import { Check, Clapperboard, Download, ImageIcon, LoaderCircle, RectangleHorizontal, RectangleVertical, Share2, TriangleAlert, X } from "lucide-react";
 import { LogoMark } from "@/components/layout/LogoMark";
+import { usePortalContainer } from "@/components/ui/portal-container";
 import { BRAND } from "@/lib/brand";
 import { isNativeApp, shareFileNatively } from "@/lib/native";
 import { canEncodeVideoHere } from "@/lib/video-export";
@@ -125,6 +126,7 @@ export function SocialCardExporter({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const container = usePortalContainer();
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -140,7 +142,7 @@ export function SocialCardExporter({
       >
         <Share2 className="size-5" />
       </button>
-      <Dialog.Portal>
+      <Dialog.Portal container={container}>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-sm transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Popup
           className={cn(

@@ -19,6 +19,11 @@ const WHERE_LABEL = { cookie: "Cookie", localStorage: "Almacenamiento local", se
  * Tarea 6.27: estadísticas de visitas (Vercel Web Analytics, sin cookies) y errores en `app_errors` (sin IP).
  * Tarea 8.5: cuentas con Google (`cuentas.sql`), recibos de los juegos y borrar la cuenta.
  * Tarea 8.6: ranking y ligas privadas (`ranking.sql`): qué ve la gente de cada cuenta y la partida con sesión.
+ * Tarea 8.7: premios (`premios.sql`): las piezas con el alias grabado, la vitrina del perfil y el campeón de ayer.
+ * Tarea 8.8: la Porra (`porra.sql`): tus elecciones con la cuenta (un año), los totales de cada partido y las partidas a
+ * cuatro días (los premios se reparten 48 h después).
+ * Tarea 8.9: el Quinteto (`quinteto.sql`): tu quinteto de cada noche con la cuenta (un año) y cuántos quintetos hay.
+ * Tarea 8.12: el Pasaporte (`pasaporte.sql`): los partidos que marcas como vistos y tu nota, en el dispositivo y en la cuenta.
  */
 export default function PrivacyPage() {
   return (
@@ -27,8 +32,8 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong>La cuenta es opcional:</strong> sin ella no te pedimos nombre, email ni teléfono y no sabemos quién eres.
-            Si la creas (con Google), guardamos tu email, tu alias, tus resultados de los juegos, tus ligas y tus favoritos, y
-            la puedes borrar cuando quieras. En el ranking la gente ve tu alias, nunca tu email, tu nombre ni tu foto.
+            Si la creas (con Google), guardamos tu email, tu alias, tus resultados de los juegos, tus ligas, tus premios, tus
+            favoritos y tu pasaporte, y la puedes borrar cuando quieras. En el ranking la gente ve tu alias, nunca tu email, tu nombre ni tu foto.
           </li>
           <li>
             <strong>Sin publicidad y sin cookies de terceros.</strong> No vendemos ni cedemos datos.
@@ -38,7 +43,7 @@ export default function PrivacyPage() {
             tu IP.
           </li>
           <li>
-            Sin cuenta, tus favoritos, tus búsquedas y tus puntos de los juegos se quedan <strong>en tu dispositivo</strong>.
+            Sin cuenta, tus favoritos, tus búsquedas, tus puntos de los juegos y tu pasaporte se quedan <strong>en tu dispositivo</strong>.
           </li>
           <li>
             De ti, en nuestro servidor solo guardamos <strong>tu cuenta</strong> si la creas y la suscripción al{" "}
@@ -86,15 +91,15 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong>Juegos.</strong> Para que nadie pueda hacer trampas, los retos los pone y los corrige nuestro servidor: cada
-          partida (en ¿Más o menos?, sus preguntas, tus respuestas y lo que tardas en cada una; en Adivina el jugador y
-          Carrera oculta, los jugadores que dices y, en la segunda, si has visto los equipos) se guarda dos días en nuestra
-          base de datos (Supabase). Sin sesión, sin nada que diga quién juega; si juegas con tu cuenta abierta, la partida se
+          partida (en el Reto del día y en Carrera oculta, los jugadores que dices y, en Carrera oculta, si has visto los
+          equipos; en ¿Más o menos?, sus preguntas, tus respuestas y lo que tardas en cada una; en el 3×3, los jugadores que pones
+          en cada casilla) se guarda cuatro días en nuestra base de datos (Supabase). Del 3×3 se guarda además, una semana,
+          cuántas veces se ha puesto a cada jugador en cada casilla (solo el total, sin nada de quién), para calcular la rareza. Sin sesión, sin nada que diga quién juega; si juegas con tu cuenta abierta, la partida se
           guarda con ella, para que cada reto se juegue una sola vez al día por cuenta (si se corta, sigues donde ibas) y
           puntúe en el ranking. Al acabar cada reto, el servidor firma tu resultado (un
           «recibo») y la app lo guarda con él: así, si creas una cuenta, tus puntos pasan a ella sin que nadie pueda
-          inventárselos. Sin cuenta, tus resultados, tu ELO, tu racha y el número de tus partidas de Adivina y Carrera
-          oculta (para seguirlas si cierras la app) se quedan en tu dispositivo; para calcular el ELO, la app solo pide al
-          servidor lo que sacó la mitad de la gente ese día, sin enviar nada tuyo. Para evitar abusos, el servidor cuenta
+          inventárselos. Sin cuenta, tus resultados (y con ellos tus puntos y tu liga), tu racha y el número de tus partidas del
+          día (para seguirlas si cierras la app) se quedan en tu dispositivo. Para evitar abusos, el servidor cuenta
           las peticiones de cada IP en memoria durante un minuto; nunca se guarda. Base legal: interés legítimo en que los
           juegos sean limpios (art. 6.1.f).
         </p>
@@ -103,8 +108,10 @@ export default function PrivacyPage() {
           guarda lo que Google da al entrar: un identificador, tu email y, si los tienes en Google, tu nombre y tu foto.
           Nosotros solo usamos el email para decirte con qué cuenta has entrado; el nombre y la foto no los usamos ni los
           enseñamos nunca. Además guardamos el alias que eliges, la fecha de alta, tus resultados de los juegos (día, reto,
-          puntos, tiempo de respuesta, los cuadros para compartir, lo que sacó la mitad de la gente ese día y si puntúa en el
-          ranking), tu ELO, las ligas en las que estás y tus favoritos. Base legal: darte el servicio que pides al crearla (art. 6.1.b del RGPD). Se borra todo al borrar la
+          puntos, tiempo de respuesta, los cuadros para compartir y si puntúa en el ranking), tus puntos del Reto de la
+          temporada (para el ranking general y tu liga), las ligas en las que estás, tus premios (con el dibujo que sale de tus resultados), lo que eliges
+          en la Porra, tu quinteto de cada noche, tus favoritos y tu pasaporte (los partidos que marcas como vistos, tu nota de
+          cada uno y tus insignias). Base legal: darte el servicio que pides al crearla (art. 6.1.b del RGPD). Se borra todo al borrar la
           cuenta y, si entras con Google y no llegas a elegir alias, lo que dio Google se borra a los 7 días. Más
           detalles en <a href="#cuentas">Cuentas</a>.
         </p>
@@ -156,8 +163,8 @@ export default function PrivacyPage() {
       <LegalSection id="borrar" title="Borrar tus datos">
         <p>
           Con este botón das de baja el aviso de la mañana (se borra también de nuestro servidor), cierras la sesión de tu
-          cuenta y quitas favoritos, búsquedas recientes, puntos, racha, récord y partida en curso de los juegos y la
-          cookie de este dispositivo. El nivel de spoilers ya se borra solo al cerrar la app. Tu cuenta sigue en nuestro
+          cuenta y quitas favoritos, búsquedas recientes, puntos, racha, récord y partida en curso de los juegos, tu
+          pasaporte y la cookie de este dispositivo. El nivel de spoilers ya se borra solo al cerrar la app. Tu cuenta sigue en nuestro
           servidor: para borrarla, entra en <Link href="/cuenta">Tu cuenta</Link> › «Borrar la cuenta».
         </p>
         <DeleteDeviceData />
@@ -220,29 +227,59 @@ export default function PrivacyPage() {
             dentro de una app). Hace falta tener al menos <strong>{LEGAL.minAge} años</strong>.
           </li>
           <li>
-            Lo que ve la gente es <strong>tu alias</strong>: en el ranking, con tus puntos, tu puesto y tu división; al tocarlo,
-            tu perfil (tu ELO, tu racha, el mes en que te diste de alta y tu puesto en cada periodo). Nunca tu email, tu
+            Lo que ve la gente es <strong>tu alias</strong>: en el ranking, con tus puntos, tu puesto y tu liga; al tocarlo,
+            tu perfil (tu liga y tus puntos, tu racha, el mes en que te diste de alta y tu puesto en el ranking general). Nunca tu email, tu
             nombre ni tu foto. El alias no puede llevar insultos ni parecer de Hoopmeter, y se puede cambiar una vez por
             semana.
           </li>
           <li>
             Solo puntúan en el ranking las partidas que empiezas con la sesión abierta. Lo que jugaste antes de tener cuenta
-            pasa a ella para tu ELO y tu racha, pero no al ranking.
+            pasa a ella para tus puntos y tu racha, pero no al ranking.
+          </li>
+          <li>
+            <strong>Premios:</strong> si ganas la semana de una liga, quedas en el podio de la temporada o llegas a una liga
+            del Reto (o por ser de las primeras cuentas o por tu racha), te llevas una pieza con <strong>el alias que tenías
+            al ganarla</strong> grabado y un dibujo que sale de tus puntos de ese periodo. Para el podio de la temporada
+            guardamos tus puntos del Reto al acabar cada una. La gente ve tu mejor pieza junto a tu alias en el ranking y
+            las tres de tu perfil (las eliges tú). En las piezas de una liga privada va grabado el nombre de la liga. Se
+            borran con la cuenta.
+          </li>
+          <li>
+            <strong>La Porra:</strong> guardamos lo que eliges en cada partido (ganador y franja de la nota) y cuándo, durante
+            un año (la temporada del ranking lo necesita). La gente solo ve los porcentajes de cada partido (cuántos eligieron
+            cada equipo y cada franja), nunca lo que eligió cada uno; tus aciertos suman en tu puesto. Se borra con la cuenta.
+          </li>
+          <li>
+            <strong>El Quinteto:</strong> guardamos los jugadores que fichas cada noche (con el salario y el partido de
+            cuando los fichaste) y cuándo, durante un año (la temporada del ranking lo necesita). La gente solo ve cuántos
+            quintetos hay, nunca el tuyo; su valoración suma en tu puesto. Se borra con la cuenta.
+          </li>
+          <li>
+            <strong>Pasaporte:</strong> guardamos los partidos que marcas con «Lo he visto», tu nota de cada uno, si te dio la
+            insignia «Testigo» y cuándo lo cambiaste (también lo que desmarcas, para quitarlo en tus otros dispositivos). Es
+            solo tuyo: nadie más lo ve. Se borra con la cuenta.
           </li>
           <li>
             <strong>Ligas privadas:</strong> guardamos su nombre, quién la creó y quién está en ella. Solo se entra con su
             enlace, que lleva un código secreto: no aparecen en ninguna lista y el código no llega a nuestro servidor al abrir
-            el enlace (va detrás de «#»). Quien está en una liga ve los alias y los puntos de los demás. Puedes salir cuando
-            quieras; la liga que se queda sin nadie se borra.
+            el enlace (va detrás de «#»). Quien está en una liga ve los alias, la liga del Reto y los puntos de los demás, y
+            qué retos de hoy han hecho (sin sus puntos de hoy hasta que juegues tú). Puedes salir cuando quieras; la liga que
+            se queda sin nadie se borra.
           </li>
           <li>
-            Al crearla, lo de este dispositivo pasa a ella: tus favoritos y tus resultados de los juegos que tengan su
-            recibo. Después, cada reto que acabes y cada favorito que cambies se guardan en ella, y llegan a cualquier
+            <strong>Ligas abiertas:</strong> si pulsas «Entrar en una liga abierta», te juntamos con hasta 20 personas que no
+            conoces y que están en tu liga del Reto (o en la de al lado), según tus puntos de la temporada. Ellas ven lo mismo
+            que en una liga con amigos: tu alias, tu liga del Reto, tus puntos y qué retos has hecho hoy. Duran un mes: al entrar
+            en la del mes siguiente, sales de la anterior.
+          </li>
+          <li>
+            Al crearla, lo de este dispositivo pasa a ella: tus favoritos, tu pasaporte y tus resultados de los juegos que
+            tengan su recibo. Después, cada reto que acabes y cada favorito o partido del pasaporte que cambies se guardan en ella, y llegan a cualquier
             dispositivo en el que entres.
           </li>
           <li>
             La borras tú mismo desde <Link href="/cuenta">Tu cuenta</Link>: se borran al momento tu alias, tus resultados,
-            tu sitio en el ranking y en tus ligas, tus favoritos de la cuenta y lo que dio Google. Lo de tu dispositivo se queda hasta que lo borres arriba.
+            tu sitio en el ranking y en tus ligas, tus premios, tu Porra, tus quintetos, tu pasaporte, tus favoritos de la cuenta y lo que dio Google. Lo de tu dispositivo se queda hasta que lo borres arriba.
           </li>
           <li>El nivel de spoilers nunca se guarda en la cuenta: la app sigue abriéndose siempre en «Todo oculto».</li>
         </ul>

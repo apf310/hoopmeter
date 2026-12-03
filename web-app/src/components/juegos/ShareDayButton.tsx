@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils";
  * Comparte el día en emojis (Tarea 8.1): menú de compartir en el móvil y copiar en el escritorio (como el enlace del
  * GM). Solo el icono, con `aria-label` y *tooltip*. Nunca lleva la solución.
  */
-export function ShareDayButton({ day, results, streakDays }: { day: string; results: ChallengeResult[]; streakDays: number }) {
+export function ShareDayButton(
+  props: { day: string; results: ChallengeResult[]; streakDays: number } | { /** El Reto (Tarea 8.13) trae su propio texto. */ text: (url: string) => string }
+) {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
 
   useEffect(() => {
@@ -20,7 +22,8 @@ export function ShareDayButton({ day, results, streakDays }: { day: string; resu
   }, [status]);
 
   async function share() {
-    const text = shareText({ day, results, streakDays, url: `${window.location.origin}/juegos` });
+    const url = `${window.location.origin}/juegos`;
+    const text = "text" in props ? props.text(url) : shareText({ day: props.day, results: props.results, streakDays: props.streakDays, url });
     try {
       if (isNativeApp()) return await shareTextNatively(text);
       if (navigator.share && window.matchMedia("(pointer: coarse)").matches) return await navigator.share({ text });

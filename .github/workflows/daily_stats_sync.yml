@@ -1,6 +1,6 @@
 # Una vez al día, con todos los partidos de la noche ya terminados. Todo sale de la CDN de la NBA y de
 # nuestra base de datos (stats.nba.com bloquea las IPs de la nube, Tarea 5.2b):
-#   calendario -> notas pendientes -> boxscores -> clasificación -> estadísticas y carrera -> radar -> fichas
+#   calendario -> notas pendientes -> boxscores -> tiros -> clasificación -> estadísticas y carrera -> radar -> fichas
 # Las estadísticas de los jugadores se recalculan solo aquí (una vez al día): la ficha de un partido enseña
 # promedios en el Nivel 1 y no deben cambiar minutos después de que termine.
 # Cada paso es independiente (si uno falla, los demás siguen y el job queda en rojo), salvo los tests:
@@ -54,6 +54,10 @@ jobs:
       - name: Boxscores
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         run: python -m extractors.fetch_boxscores
+      # Tiro Ciego (Tarea 8.11): los tiros con coordenadas de los partidos con boxscore que aún no los tengan
+      - name: Mapas de tiro
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: python -m extractors.fetch_shots
       - name: Clasificación
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         run: python -m processors.standings_calc

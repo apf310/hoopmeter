@@ -1,6 +1,6 @@
 // ¿Más o menos? (Tarea 8.2): preguntas, dificultad y partida. Puro y sin dependencias (tests con `node --test`).
 //
-// Reto del día: 30 preguntas contrarreloj, distintas en cada partida pero con la misma dificultad para todos (el mismo
+// Reto del día (desde la Tarea 8.14, reto de las ligas privadas): 10 preguntas contrarreloj, distintas en cada partida pero con la misma dificultad para todos (el mismo
 // orden de categorías y la misma banda de diferencia en cada posición). La solución y el reloj viven en el servidor
 // (`mas-o-menos-store.ts` y `/api/juegos/mas-o-menos`): el cliente recibe la cifra escondida solo al responder, y
 // volver a mandar una respuesta devuelve la que ya contó. Así no hay solución que copiar.
@@ -203,9 +203,9 @@ export function buildQuestions(pool: Pool, plan: readonly Slot[], rng: Rng): Que
 // ---------------------------------------------------------------------------------------------------------
 // Reto del día
 
-export const DAILY_QUESTIONS = 30;
-/** 30 aciertos × 2 = 60, el tope del reto (Tarea 8.6). */
-export const POINTS_PER_HIT = 2;
+export const DAILY_QUESTIONS = 10;
+/** 10 aciertos × 1 = 10, el tope de cada reto de las ligas (Tarea 8.14). */
+export const POINTS_PER_HIT = 1;
 /** Tiempo para cada pregunta. */
 export const ANSWER_MS = 15_000;
 /** Margen del servidor para la red: más tarde, la respuesta no cuenta. */
@@ -216,10 +216,10 @@ export const REVEAL_MS = 1_400;
 // Las cinco categorías repartidas igual para todos (tres de salarios y tres de media por cada diez)
 const DAILY_ROTATION: readonly Category[] = ["salario", "media", "puntos", "salario", "rebotes", "media", "asistencias", "salario", "puntos", "media"];
 
-/** Igual para todos: diez fáciles, diez medias y diez difíciles, con las categorías en el mismo orden. */
+/** Igual para todos: tres fáciles, cuatro medias y tres difíciles, con las categorías en el mismo orden. */
 export const DAILY_PLAN: readonly Slot[] = Array.from({ length: DAILY_QUESTIONS }, (_, i) => ({
   category: DAILY_ROTATION[i % DAILY_ROTATION.length],
-  level: i < 10 ? "facil" : i < 20 ? "media" : "dificil",
+  level: i < 3 ? "facil" : i < 7 ? "media" : "dificil",
 }));
 
 export type Answer = {

@@ -1,4 +1,4 @@
-// Partidas de los retos en el servidor (Tareas 8.2-8.4): ¿Más o menos?, Adivina el jugador y Carrera oculta. Solo servidor.
+// Partidas de los retos en el servidor (Tareas 8.2-8.4, 8.10 y 8.11): ¿Más o menos?, Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego. Solo servidor.
 //
 // Viven en Supabase (`game_runs`, `backend-data/juegos.sql`), con la clave del GM (`GM_DB_SECRET`), para que cualquier
 // instancia de Vercel pueda seguir una partida empezada en otra. Cada instancia recuerda además las suyas: lo normal es
@@ -13,7 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { getSupabase } from "./supabase";
 
-export type RunGame = "mas-o-menos" | "adivina" | "carrera";
+export type RunGame = "mas-o-menos" | "adivina" | "carrera" | "3x3" | "tiro" | "reto";
 
 const TIMEOUT_MS = 2_500;
 const MEMORY_MS = 24 * 3_600_000;

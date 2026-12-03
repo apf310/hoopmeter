@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { accountFromRow, favoritesSync, mergeAccountResults, pendingReceipts, readAccountView, resultsFromRows } from "./account.ts";
-import { eloOf, PAR_PRIOR, parOf } from "./elo.ts";
+import { puntosOf } from "./reto.ts";
 import { EMPTY_FAVORITES, parseFavorites, parseFavoritesAt, serializeFavorites, unionFavorites, type Favorites } from "./favorites.ts";
 import { EMPTY_PROGRESS, type ChallengeResult, type GamesProgress } from "./games.ts";
 
@@ -21,19 +21,19 @@ const result = (day: string, game: ChallengeResult["game"], points: number, extr
 const progressOf = (results: ChallengeResult[]): GamesProgress => ({ ...EMPTY_PROGRESS, results });
 
 describe("cuenta · lo que devuelve la base de datos", () => {
-  it("cada resultado con el par que calcula el servidor (el de siempre si no hay datos)", () => {
+  it("cada resultado con sus puntos y sus cuadros", () => {
     const results = resultsFromRows([
       { day: "2026-11-27", game: "mas-o-menos", points: 40, rows: ["oooooooooo"], par_n: 50, par_median: 36 },
-      { day: "2026-11-27", game: "adivina", points: 14, rows: ["xcoxx", "ooooo"], par_n: null, par_median: null },
+      { day: "2026-11-27", game: "reto", points: 14, rows: ["xxo"], par_n: null, par_median: null },
+      { day: "2026-11-27", game: "adivina", points: 14, rows: ["xxo"] },
     ]);
-    assert.equal(results[0].par, parOf("mas-o-menos", { n: 50, median: 36 }));
-    assert.equal(results[1].par, PAR_PRIOR.adivina);
-    assert.deepEqual(results[1].rows, ["xcoxx", "ooooo"]);
+    assert.deepEqual(results.map((r) => `${r.game} ${r.points}`), ["mas-o-menos 40", "reto 14"], "los retos que ya no existen se quedan fuera");
+    assert.deepEqual(results[1].rows, ["xxo"]);
   });
 
   it("filas rotas fuera, nunca un error", () => {
     assert.deepEqual(resultsFromRows(null), []);
-    assert.deepEqual(resultsFromRows([null, { day: "ayer", game: "adivina", points: 1 }, { day: "2026-11-27", game: "porra", points: 1 }]), []);
+    assert.deepEqual(resultsFromRows([null, { day: "ayer", game: "reto", points: 1 }, { day: "2026-11-27", game: "porra", points: 1 }]), []);
   });
 
   it("la cuenta, o null si aún no tiene alias", () => {
@@ -57,7 +57,7 @@ describe("cuenta · lo que devuelve la base de datos", () => {
       createdAt: "2026-11-28T10:00:00Z",
       favorites: { teams: [lakers, { id: -1 }] },
       favoritesAt: 5,
-      results: [result("2026-11-27", "adivina", 99), result("2026-11-27", "adivina", 14), result("2026-11-27", "adivina", 17)],
+      results: [result("2026-11-27", "reto", 99), result("2026-11-27", "reto", 14), result("2026-11-27", "reto", 17)],
     });
     assert.deepEqual(view?.favorites.teams, [lakers]);
     // 99 es imposible; de los otros dos, solo el primero (un reto cuenta una vez al día)
@@ -68,39 +68,40 @@ describe("cuenta · lo que devuelve la base de datos", () => {
 describe("cuenta · resultados", () => {
   it("para cada reto y día manda la cuenta; lo que solo tiene el dispositivo se queda", () => {
     const device = progressOf([
-      result("2026-11-26", "adivina", 20, { receipt: "r1.a.b" }),
-      result("2026-11-27", "adivina", 5),
+      result("2026-11-26", "reto", 20, { receipt: "r1.a.b" }),
+      result("2026-11-27", "reto", 5),
       result("2026-11-27", "mas-o-menos", 30, { receipt: "r1.c.d" }),
     ]);
-    const account = [result("2026-11-27", "adivina", 17, { par: 0.5 }), result("2026-11-28", "carrera", 10, { par: 0.4 })];
+    const account = [result("2026-11-27", "reto", 17), result("2026-11-28", "carrera", 10)];
     const merged = mergeAccountResults(device, account);
     assert.deepEqual(
       merged.results.map((r) => `${r.day} ${r.game} ${r.points}`),
-      ["2026-11-26 adivina 20", "2026-11-27 adivina 17", "2026-11-27 mas-o-menos 30", "2026-11-28 carrera 10"]
+      ["2026-11-26 reto 20", "2026-11-27 reto 17", "2026-11-27 mas-o-menos 30", "2026-11-28 carrera 10"]
     );
     assert.equal(merged.results[1].receipt, undefined);
   });
 
   it("sin cambios, el mismo objeto (no repinta en balde)", () => {
-    const device = progressOf([result("2026-11-27", "adivina", 17, { par: 0.5 })]);
-    assert.equal(mergeAccountResults(device, [result("2026-11-27", "adivina", 17, { par: 0.5 })]), device);
+    const device = progressOf([result("2026-11-27", "reto", 17)]);
+    assert.equal(mergeAccountResults(device, [result("2026-11-27", "reto", 17)]), device);
   });
 
   it("se mandan los recibos de lo que la cuenta no tiene, en orden", () => {
     const device = progressOf([
-      result("2026-11-26", "adivina", 20, { receipt: "r1.a.b" }),
-      result("2026-11-27", "adivina", 5, { receipt: "r1.e.f" }),
+      result("2026-11-26", "reto", 20, { receipt: "r1.a.b" }),
+      result("2026-11-27", "reto", 5, { receipt: "r1.e.f" }),
       result("2026-11-27", "mas-o-menos", 30, { receipt: "r1.c.d" }),
       result("2026-11-27", "carrera", 3),
     ]);
-    assert.deepEqual(pendingReceipts(device, [result("2026-11-27", "adivina", 17)]), ["r1.a.b", "r1.c.d"]);
+    assert.deepEqual(pendingReceipts(device, [result("2026-11-27", "reto", 17)]), ["r1.a.b", "r1.c.d"]);
   });
 
-  it("el ELO sale igual en cualquier dispositivo con los resultados de la cuenta", () => {
-    const account = [result("2026-11-26", "mas-o-menos", 50, { par: 0.6 }), result("2026-11-27", "adivina", 17, { par: 0.55 })];
-    const phone = mergeAccountResults(progressOf([result("2026-11-26", "mas-o-menos", 50, { par: 0.58 })]), account);
+  it("los puntos del Reto salen igual en cualquier dispositivo con los resultados de la cuenta", () => {
+    const account = [result("2026-11-26", "reto", 18), result("2026-11-27", "reto", 0)];
+    const phone = mergeAccountResults(progressOf([result("2026-11-26", "reto", 12)]), account);
     const laptop = mergeAccountResults(EMPTY_PROGRESS, account);
-    assert.equal(eloOf(phone.results).elo, eloOf(laptop.results).elo);
+    assert.equal(puntosOf(phone.results).points, puntosOf(laptop.results).points);
+    assert.equal(puntosOf(laptop.results).points, 13);
   });
 });
 

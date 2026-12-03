@@ -222,8 +222,15 @@ export function buildPuzzle(rows: readonly SuspectRow[], teams: ReadonlyMap<numb
   const fresh = candidates.filter((row) => !recent.has(row.id));
   const pool = fresh.length > 0 ? fresh : candidates;
   if (pool.length === 0) return null;
-  const target = pool[Math.floor(rng() * pool.length)];
-  const radar = Object.fromEntries(RADAR_KEYS.map((k) => [k, Math.round(num(target.radar[k])!)])) as Radar;
+  return radarPuzzleFor(pool[Math.floor(rng() * pool.length)], rows, teams, day, season);
+}
+
+/** Tiene los seis valores del radar (los necesita para ser el del día). */
+export const hasRadar = (row: SuspectRow): boolean => RADAR_KEYS.every((k) => num(row.radar?.[k]) !== null);
+
+/** La foto del día de un jugador ya elegido (también el Reto, Tarea 8.13). */
+export function radarPuzzleFor(target: SuspectRow, rows: readonly SuspectRow[], teams: ReadonlyMap<number, TeamInfo>, day: string, season: string): DayPuzzle {
+  const radar = Object.fromEntries(RADAR_KEYS.map((k) => [k, Math.round(num(target.radar[k]) ?? 0)])) as Radar;
   return { v: 1, day, season, target: target.id, radar, suspects: buildSuspects(rows, teams, day, season) };
 }
 

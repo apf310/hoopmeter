@@ -17,14 +17,14 @@ import {
   type AccountState,
 } from "@/lib/account-store";
 import { ALIAS_MAX, checkAlias, suggestAlias } from "@/lib/alias";
-import { eloOf } from "@/lib/elo";
 import { useFavorites } from "@/lib/favorites-store";
-import { divisionOf, playedDays, streakOf } from "@/lib/games";
+import { playedDays, streakOf } from "@/lib/games";
+import { formatPoints, ligaOf, puntosOf } from "@/lib/reto";
 import { useChallengeClock, useGamesProgress } from "@/lib/games-store";
 import { LEGAL } from "@/lib/legal";
 import { cn } from "@/lib/utils";
-import { DIVISION_COLORS, DivisionEmblem } from "@/components/juegos/DivisionEmblem";
-import { formatElo } from "@/components/juegos/EloChange";
+import { LigaArt } from "@/components/juegos/liga/LigaArt";
+import { MyPrizes } from "@/components/prizes/MyPrizes";
 import { GoogleButton } from "./GoogleButton";
 
 type Ready = Extract<AccountState, { status: "ready" }>;
@@ -137,14 +137,16 @@ function SignedOut({ notice, back }: { notice?: string; back: string | null }) {
     <>
       <Header kicker="Opcional · gratis" title="Tu cuenta" />
       <section aria-label="Qué ganas con la cuenta" className="grid divide-y divide-slate-800 border-b border-slate-800 md:grid-cols-3 md:divide-x md:divide-y-0">
-        <Benefit icon={Trophy} title="Tu ELO y tu racha, a salvo">
+        <Benefit icon={Trophy} title="Tus puntos, tu liga y tu racha, a salvo">
           En el móvil y en el ordenador, y aunque borres los datos del navegador. Lo que ya has jugado aquí pasa a tu cuenta.
         </Benefit>
-        <Benefit icon={Star} title="Tus favoritos, contigo">
-          Marca un equipo en el móvil y la portada del ordenador ya sale con sus partidos primero.
+        <Benefit icon={Star} title="Tus favoritos y tu pasaporte, contigo">
+          Marca un equipo en el móvil y la portada del ordenador ya sale con sus partidos primero. Los partidos que has visto
+          no se pierden al cambiar de móvil.
         </Benefit>
         <Benefit icon={Medal} title="Ranking y ligas">
-          Con tu alias, compite con todo Hoopmeter y crea ligas con tus amigos. Cuenta lo que juegues con la sesión abierta.
+          Con tu alias, compite con todo Hoopmeter, gana piezas únicas con tu alias grabado y crea ligas con tus amigos. Cuenta
+          lo que juegues con la sesión abierta.
         </Benefit>
       </section>
       <section className="border-b border-slate-800 px-4 py-5 md:px-8">
@@ -153,7 +155,7 @@ function SignedOut({ notice, back }: { notice?: string; back: string | null }) {
         {error && <Notice tone="error">{error}</Notice>}
         <p className="mt-4 max-w-2xl text-sm text-slate-400">
           Sin cuenta, todo sigue funcionando igual. Hace falta tener {LEGAL.minAge} años o más. Solo guardamos tu email de Google,
-          tu alias, tus resultados y tus favoritos (
+          tu alias, tus resultados, tus favoritos y tu pasaporte (
           <Link href="/privacidad#cuentas" className="text-orange-400 hover:underline">
             Privacidad
           </Link>
@@ -275,7 +277,7 @@ function ChooseAlias({ email }: { email: string | null }) {
             <p className="mt-4 flex max-w-md items-start gap-2 text-sm text-slate-300">
               <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden />
               <span>
-                Pasan a tu cuenta lo jugado en este dispositivo ({plural(transfer.results, "reto", "retos")}, con su ELO y su racha) y{" "}
+                Pasan a tu cuenta lo jugado en este dispositivo ({plural(transfer.results, "reto", "retos")}, con sus puntos y tu racha) y{" "}
                 {plural(transfer.favorites, "favorito", "favoritos")}.
               </span>
             </p>
@@ -316,10 +318,10 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
 
   const mine = useMemo(() => {
     if (!progress) return null;
-    const elo = eloOf(progress.results);
+    const { points } = puntosOf(progress.results);
     return {
-      elo: elo.elo,
-      division: divisionOf(elo.elo),
+      points,
+      liga: ligaOf(points).liga,
       streak: clock ? streakOf(playedDays(progress), clock.day).days : null,
       played: progress.results.length,
     };
@@ -332,13 +334,13 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
         kicker={`Tu cuenta · desde ${since}`}
         title={`@${account.alias}`}
         asWritten
-        aside={mine && <DivisionEmblem id={mine.division.division.id} rank={mine.division.rank} className="w-12 shrink-0 md:w-16" />}
+        aside={mine && <LigaArt id={mine.liga.id} size={64} className="w-14 shrink-0 md:w-16" />}
       />
 
       {/* Las líneas entre cifras son el fondo que asoma entre ellas (gap-px) */}
       <section aria-label="Lo tuyo" className="grid grid-cols-2 gap-px border-b border-slate-800 bg-slate-800 md:grid-cols-4">
-        <Stat label="ELO" value={mine ? formatElo(mine.elo) : null}>
-          {mine && <span className={DIVISION_COLORS[mine.division.division.id]?.text}>{mine.division.division.name}</span>}
+        <Stat label="Puntos" value={mine ? formatPoints(mine.points) : null}>
+          {mine && <span style={{ color: mine.liga.color }}>{mine.liga.name}</span>}
         </Stat>
         <Stat label="Racha" value={mine?.streak != null ? plural(mine.streak, "día", "días") : null}>
           <Flame aria-hidden className="inline size-3.5 text-orange-400" /> cualquier reto cuenta
@@ -351,9 +353,11 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
         </Stat>
       </section>
 
+      <MyPrizes />
+
       <section className="border-b border-slate-800 px-4 py-4 md:px-8">
         <p className="max-w-2xl text-sm text-slate-300">
-          Tus resultados, tu ELO, tu racha y tus favoritos se guardan en tu cuenta y llegan a cualquier dispositivo en el que
+          Tus resultados, tus puntos, tu racha, tus favoritos y tu pasaporte se guardan en tu cuenta y llegan a cualquier dispositivo en el que
           entres con Google. El nivel de spoilers nunca: la app siempre se abre en «Todo oculto».
         </p>
         <Link
@@ -502,8 +506,8 @@ function DeleteSection() {
     <section className="border-b border-slate-800 px-4 py-5 md:px-8">
       <h2 className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-300">Borrar la cuenta</h2>
       <p className="mt-2 max-w-2xl text-sm text-slate-300">
-        Se borran para siempre tu alias, tus resultados y tus favoritos de la cuenta, y lo que nos dio Google (tu email). No
-        se puede deshacer. Lo de este dispositivo se queda hasta que lo borres en{" "}
+        Se borran para siempre tu alias y lo de la cuenta (resultados, puntos, premios, pasaporte, Porra, Quinteto y
+        favoritos), sales de tus ligas y se borra lo que nos dio Google (tu email). No se puede deshacer. Lo de este dispositivo se queda hasta que lo borres en{" "}
         <Link href="/privacidad#borrar" className="text-orange-400 hover:underline">
           Privacidad
         </Link>

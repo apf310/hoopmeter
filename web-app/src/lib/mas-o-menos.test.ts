@@ -109,15 +109,14 @@ describe("buildPool · solo la rotación y solo cifras exactas", () => {
 describe("buildQuestions · el reto del día", () => {
   const questions = buildQuestions(POOL, DAILY_PLAN, seededRng(7));
 
-  it("30 preguntas con la categoría y la dificultad del plan, igual para todos", () => {
+  it("10 preguntas (Tarea 8.14) con la categoría y la dificultad del plan, igual para todos", () => {
     assert.equal(questions.length, DAILY_QUESTIONS);
     questions.forEach((q, i) => {
       assert.equal(q.category, DAILY_PLAN[i].category);
       assert.equal(q.level, DAILY_PLAN[i].level);
       assert.equal(levelOf(q.category, q.a.value, q.b.value), q.level);
     });
-    assert.deepEqual(DAILY_PLAN.slice(0, 10).map((s) => s.level), Array(10).fill("facil"));
-    assert.deepEqual(DAILY_PLAN.slice(20).map((s) => s.level), Array(10).fill("dificil"));
+    assert.deepEqual(DAILY_PLAN.map((s) => s.level), ["facil", "facil", "facil", "media", "media", "media", "media", "dificil", "dificil", "dificil"]);
   });
 
   it("ningún jugador se repite en una partida", () => {
@@ -165,7 +164,7 @@ describe("answerRun · todo lo decide el servidor", () => {
   it("la pregunta que llega al cliente no lleva la cifra del segundo", () => {
     const asked = currentQuestion(start)!;
     assert.equal(asked.index, 0);
-    assert.equal(asked.total, 30);
+    assert.equal(asked.total, 10);
     assert.equal("value" in asked.b, false);
     assert.equal(typeof asked.a.value, "number");
   });
@@ -206,7 +205,7 @@ describe("answerRun · todo lo decide el servidor", () => {
     assert.equal(answerRun(start, 0.5, "mas", T0 + 1_000), null);
   });
 
-  it("al acabar: 2 puntos por acierto (60 como mucho), tiempo total y emojis en filas de diez", () => {
+  it("al acabar: 1 punto por acierto (10 como mucho), tiempo total y emojis en una fila de diez", () => {
     let state = start;
     let now = T0;
     let outcome;
@@ -215,8 +214,8 @@ describe("answerRun · todo lo decide el servidor", () => {
       ({ state, outcome } = answerRun(state, i, i === 4 ? wrong(state) : right(state), now)!);
     }
     assert.equal(outcome!.next, null);
-    assert.deepEqual(outcome!.summary, { points: 58, hits: 29, total: 30, ms: 90_000, rows: ["ooooxooooo", "oooooooooo", "oooooooooo"] });
-    assert.equal(answerRun(state, 30, "mas", now + 1_000), null);
+    assert.deepEqual(outcome!.summary, { points: 9, hits: 9, total: 10, ms: 30_000, rows: ["ooooxooooo"] });
+    assert.equal(answerRun(state, 10, "mas", now + 1_000), null);
     assert.equal(currentQuestion(state), null);
   });
 

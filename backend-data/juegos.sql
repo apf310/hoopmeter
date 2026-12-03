@@ -1,5 +1,6 @@
 -- =============================================================
--- Tareas 8.2-8.6: partidas de ¿Más o menos?, Adivina el jugador y Carrera oculta comprobadas en el servidor.
+-- Tareas 8.2-8.6, 8.10 y 8.11: partidas de ¿Más o menos?, Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego comprobadas en el servidor.
+-- Tarea 8.13: también el Reto del día ('reto', con las piezas de Adivina y Tiro Ciego; lo que vale va en su foto del día).
 -- Ejecutar una vez en Supabase > SQL Editor, DESPUÉS de gm.sql (usa su clave `gm_secret` y `private.gm_check_secret`).
 -- Volver a ejecutarlo no rompe nada.
 --
@@ -13,13 +14,13 @@
 -- key, que es pública, nadie puede crear ni avanzar partidas. Sin sesión no se guarda quién juega (ni IP ni nada
 -- parecido): la partida es anónima. Con la sesión abierta (Tarea 8.6) se guarda la cuenta, y cada cuenta tiene una sola
 -- partida por reto y día: volver a empezar devuelve la que ya tenía (así nadie se queda con la mejor de varias para el
--- ranking). Todas se borran a los dos días.
+-- ranking). Todas se borran a los cuatro días (el Pulso de premios.sql las necesita).
 -- Sin la variable, o si Supabase falla, la web lleva las partidas en la memoria de cada instancia.
 -- =============================================================
 
 create table if not exists public.game_runs (
     id          uuid primary key,
-    game        text not null,                       -- 'mas-o-menos', 'adivina' o 'carrera'
+    game        text not null,                       -- 'reto' (Tarea 8.13), 'mas-o-menos', 'adivina', 'carrera', '3x3' o 'tiro'
     day         date not null,                       -- día del reto (España, cambia a las 7:00)
     step        smallint not null default 0,         -- preguntas ya contestadas
     state       jsonb not null,                      -- preguntas con su solución, respuestas y reloj (nunca sale tal cual)
@@ -83,7 +84,7 @@ declare
     v_id uuid;
 begin
     perform private.gm_check_secret(p_secret);
-    if p_game is null or p_game not in ('mas-o-menos', 'adivina', 'carrera') or p_day is null
+    if p_game is null or p_game not in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro') or p_day is null
        or jsonb_typeof(p_state -> 'answers') is distinct from 'array' or jsonb_array_length(p_state -> 'answers') <> 0
        or (p_game = 'mas-o-menos' and jsonb_typeof(p_state -> 'questions') is distinct from 'array')
        or length(p_state::text) > 40000 then
@@ -98,7 +99,8 @@ begin
          where r.day <= p_day - 2 and r.finished_at is not null
          group by r.game, r.day
         on conflict (game, day) do nothing;
-    delete from public.game_runs where created_at < now() - interval '2 days';
+    -- Cuatro días: el Pulso (premios.sql) se reparte 48 h después de cerrar el día y dibuja la velocidad de cada respuesta
+    delete from public.game_runs where created_at < now() - interval '4 days';
 
     if p_user is not null then
         select r.id into v_id from public.game_runs r where r.user_id = p_user and r.game = p_game and r.day = p_day;
@@ -168,14 +170,15 @@ grant execute on function public.game_run_get(text, uuid) to anon, authenticated
 grant execute on function public.game_run_advance(text, uuid, integer, jsonb, integer, integer, boolean) to anon, authenticated;
 
 -- =============================================================
--- Tareas 8.3 y 8.4: la foto del día de Adivina el jugador y de Carrera oculta (iguales para todos).
+-- Tareas 8.3, 8.4 y 8.10: la foto del día de Adivina el jugador, Carrera oculta y el 3×3 (iguales para todos).
+-- En el 3×3 no hay jugador del día (`target` 0): la foto es el tablero con sus respuestas y la lista de jugadores.
 -- La hace la web con el primer jugador del día: el jugador elegido, su radar o su carrera y las pistas de todos los que
 -- se pueden decir, tal como estaban a esa hora (el job diario de las 11:30 no las cambia a media mañana). Si dos instancias la
 -- hacen a la vez, vale la primera. A la semana se borra la foto y solo queda el jugador, para no repetirlo en dos meses.
 -- =============================================================
 
 create table if not exists public.game_days (
-    game       text not null,                        -- 'adivina' o 'carrera'
+    game       text not null,                        -- 'reto' (Tarea 8.13), 'adivina', 'carrera', '3x3' o 'tiro'
     day        date not null,                        -- día del reto (España, cambia a las 7:00)
     target     integer not null,                     -- el jugador del día (nunca sale de aquí hasta acabar la partida)
     state      jsonb,                                -- la foto del día; null pasada una semana
@@ -210,9 +213,9 @@ declare
     v_state jsonb;
 begin
     perform private.gm_check_secret(p_secret);
-    if p_game is null or p_game not in ('adivina', 'carrera') or p_day is null or p_target is null
+    if p_game is null or p_game not in ('reto', 'adivina', 'carrera', '3x3', 'tiro') or p_day is null or p_target is null
        or jsonb_typeof(p_state -> 'target') is distinct from 'number' or (p_state ->> 'target')::integer is distinct from p_target
-       or length(p_state::text) > 300000 then
+       or length(p_state::text) > (case when p_game = '3x3' then 800000 else 300000 end) then
         raise exception 'Reto no válido';
     end if;
 
@@ -263,7 +266,7 @@ declare
 begin
     perform private.gm_check_secret(p_secret);
     select coalesce(jsonb_object_agg(g.game, s.stats), '{}'::jsonb) into v_par
-      from (values ('mas-o-menos'), ('adivina'), ('carrera')) as g(game)
+      from (values ('reto'), ('mas-o-menos'), ('adivina'), ('carrera'), ('3x3'), ('tiro')) as g(game)
       cross join lateral (select private.game_par_stats(g.game, p_day) as stats) s
      where s.stats is not null;
     return v_par;

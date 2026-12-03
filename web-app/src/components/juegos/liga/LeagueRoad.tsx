@@ -1,0 +1,193 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Check, ChevronLeft, ChevronRight, Lock, Trophy, X } from "lucide-react";
+import { formatPoints, LIGAS, ligaOf, SHOTS } from "@/lib/reto";
+import { cn } from "@/lib/utils";
+import { BallIcon, LigaArt } from "./LigaArt";
+
+/**
+ * El camino de las ligas (Tarea 8.13), al tocar la barra: las 8 en una tira que se desliza de lado, empezando en la tuya.
+ * Las que ya has pisado, encendidas; las que te quedan, apagadas, con lo que te falta. Abajo, el ranking general y cómo
+ * se suben. Hoja inferior en el móvil y ventana en el escritorio.
+ */
+export function LeagueRoad({ points, onClose }: { points: number | null; onClose: () => void }) {
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  const strip = useRef<HTMLOListElement>(null);
+  const current = points === null ? 0 : ligaOf(points).index;
+  const [visible, setVisible] = useState(current);
+
+  useEffect(() => {
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    // Empieza en tu liga, sin animación
+    const card = strip.current?.children[current] as HTMLElement | undefined;
+    card?.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
+  }, [dialog, current]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, []);
+
+  // Cuál se ve (para las flechas y los puntos de abajo)
+  useEffect(() => {
+    const list = strip.current;
+    if (!list) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) if (entry.isIntersecting) setVisible(Number((entry.target as HTMLElement).dataset.index));
+      },
+      { root: list, threshold: 0.6 }
+    );
+    for (const child of list.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [dialog]);
+
+  function go(index: number) {
+    const target = Math.max(0, Math.min(LIGAS.length - 1, index));
+    const card = strip.current?.children[target] as HTMLElement | undefined;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card?.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "instant" });
+  }
+
+  return (
+    <dialog
+      ref={setDialog}
+      aria-labelledby="ligas-titulo"
+      onClose={onClose}
+      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight") go(visible + 1);
+        if (event.key === "ArrowLeft") go(visible - 1);
+      }}
+      className="fixed inset-0 m-0 mt-auto max-h-[94dvh] w-full max-w-none overflow-y-auto overscroll-contain border-0 border-t border-slate-700 bg-slate-950 p-0 text-slate-100 backdrop:bg-slate-950/80 backdrop:backdrop-blur-sm md:m-auto md:max-h-[90dvh] md:max-w-3xl md:border"
+    >
+      <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-3 md:px-6">
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-orange-400">El Reto · temporada</p>
+          <h2 id="ligas-titulo" className="font-display text-3xl font-extrabold uppercase leading-none text-white">
+            Las ligas
+          </h2>
+        </div>
+        <button type="button" onClick={() => dialog?.close()} aria-label="Cerrar" className="p-2 text-white/80 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400">
+          <X className="size-6" />
+        </button>
+      </header>
+
+      <div className="relative">
+        <ol
+          ref={strip}
+          aria-label="De Barrio a GOAT"
+          className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-[11%] py-4 [scrollbar-width:none] md:px-[30%] [&::-webkit-scrollbar]:hidden"
+        >
+          {LIGAS.map((liga, i) => {
+            const reached = i <= current;
+            const here = i === current && points !== null;
+            const next = LIGAS[i + 1];
+            return (
+              <li
+                key={liga.id}
+                data-index={i}
+                aria-current={here ? "step" : undefined}
+                className={cn(
+                  "relative flex w-[78%] shrink-0 snap-center flex-col items-center gap-1 overflow-hidden border px-4 pb-4 pt-2 text-center md:w-[40%]",
+                  here ? "border-transparent" : "border-slate-800"
+                )}
+                style={here ? { background: `linear-gradient(180deg, ${liga.color}26, transparent 70%)`, boxShadow: `inset 0 0 0 2px ${liga.color}` } : undefined}
+              >
+                <span className="self-start font-display text-xs font-bold uppercase tracking-[0.2em] text-slate-500">
+                  {i + 1} / {LIGAS.length}
+                </span>
+                <LigaArt id={liga.id} size={220} dim={!reached} className="w-full max-w-56 drop-shadow-[0_14px_22px_rgb(0_0_0/0.55)]" />
+                <h3 className="flex items-center gap-1.5 font-display text-4xl font-extrabold uppercase leading-none" style={{ color: reached ? liga.color : "#64748b" }}>
+                  {liga.name}
+                  {liga.lock && <Lock aria-label="con candado" className="size-5 text-slate-300" strokeWidth={2.5} />}
+                </h3>
+                <p className="font-display text-base font-bold uppercase tracking-wide text-slate-300 tabular-nums">
+                  {next ? `${formatPoints(liga.from)} – ${formatPoints(next.from - 1)}` : `${formatPoints(liga.from)} o más`} puntos
+                </p>
+                <p className="text-sm text-slate-400">
+                  Fallar resta <strong className="font-semibold text-red-300">{liga.fail}</strong>
+                  {liga.lock && " · al llegar, ya no bajas"}
+                </p>
+                <p
+                  className={cn(
+                    "mt-1 flex min-h-[1lh] items-center gap-1.5 font-display text-base font-bold uppercase tracking-wide",
+                    here ? "text-white" : reached ? "text-emerald-400" : "text-slate-400"
+                  )}
+                >
+                  {points === null ? null : here ? (
+                    <>
+                      <BallIcon className="size-4.5" /> Estás aquí · {formatPoints(points)}
+                    </>
+                  ) : reached ? (
+                    <>
+                      <Check aria-hidden className="size-4" strokeWidth={3} /> Ya la has pasado
+                    </>
+                  ) : (
+                    <>Te faltan {formatPoints(liga.from - points)}</>
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+        <button
+          type="button"
+          onClick={() => go(visible - 1)}
+          disabled={visible === 0}
+          aria-label="Liga anterior"
+          className="absolute left-1 top-1/2 hidden -translate-y-1/2 bg-slate-900/90 p-2 text-white ring-1 ring-slate-700 outline-none transition-opacity hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 disabled:opacity-0 sm:block"
+        >
+          <ChevronLeft className="size-6" />
+        </button>
+        <button
+          type="button"
+          onClick={() => go(visible + 1)}
+          disabled={visible === LIGAS.length - 1}
+          aria-label="Liga siguiente"
+          className="absolute right-1 top-1/2 hidden -translate-y-1/2 bg-slate-900/90 p-2 text-white ring-1 ring-slate-700 outline-none transition-opacity hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 disabled:opacity-0 sm:block"
+        >
+          <ChevronRight className="size-6" />
+        </button>
+      </div>
+
+      {/* Dónde estás en el camino */}
+      <ol aria-hidden className="flex justify-center gap-1.5 pb-3">
+        {LIGAS.map((liga, i) => (
+          <li key={liga.id} className={cn("h-1.5 rounded-full transition-all", i === visible ? "w-6" : "w-1.5", i <= current ? "" : "bg-slate-700")} style={i <= current ? { background: liga.color } : undefined} />
+        ))}
+      </ol>
+
+      <Link
+        href="/juegos/ranking"
+        className="flex min-h-15 items-center gap-3 border-y border-slate-800 bg-gradient-to-r from-amber-400/10 to-transparent px-4 py-3 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-6"
+      >
+        <Trophy aria-hidden className="size-6 shrink-0 text-amber-300" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-xl font-extrabold uppercase leading-tight text-white">Ranking general</span>
+          <span className="block text-sm text-slate-300">Todo Hoopmeter por puntos del Reto, esta temporada</span>
+        </span>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500" />
+      </Link>
+
+      <div className="grid gap-2 px-4 py-4 text-sm leading-relaxed text-slate-300 md:px-6">
+        <p>
+          <strong className="font-semibold text-white">Acertar</strong> suma lo que valga el jugador por su media:{" "}
+          {SHOTS.libre.points} si tiene 80 o más, {SHOTS.dos.points} de 60 a 79 y {SHOTS.triple.points} por debajo de 60. Lo sabrás al acabar, nunca
+          antes. Cada pista que necesitas, un punto menos.
+        </p>
+        <p>
+          <strong className="font-semibold text-white">Fallar</strong> resta lo que marque tu liga. Profesional tiene candado y cada 1 de octubre
+          empieza temporada: bajas dos ligas.
+        </p>
+      </div>
+    </dialog>
+  );
+}

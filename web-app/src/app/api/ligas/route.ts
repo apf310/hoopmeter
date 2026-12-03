@@ -1,7 +1,9 @@
 // Ligas privadas de los Juegos (Tarea 8.6): por enlace, con código secreto (nunca se listan).
 //   GET ?codigo=X                          → {league: {name, members}}: lo que ve quien abre el enlace antes de entrar
-//   GET ?periodo=mes   (con sesión)        → {leagues}: las tuyas, con tu puesto y el líder en ese periodo
+//   GET (con sesión)                       → {leagues}: las tuyas (Tarea 8.14: con tu puesto en la temporada o el mes, el
+//                                             líder, sus 2 retos de hoy y si ya los has hecho)
 //   POST {action: "create", name}          → {code, name} (409 code "limit": ya estás en 10)
+//   POST {action: "abierta"}               → {code, name}: entra en una liga abierta de este mes de tu nivel (Tarea 8.14)
 //   POST {action: "join", code}            → {name} (404 "not-found", 409 "full" o "limit"; ya estar dentro vale)
 //   POST {action: "leave", code}           → {ok}: la liga que se queda sin nadie se borra
 // Todas menos la primera llevan el token de la sesión (`Authorization: Bearer …`). El nombre se comprueba aquí
@@ -9,8 +11,10 @@
 import { connection } from "next/server";
 import { accountsEnabled, accountUser } from "@/lib/account-server";
 import { clientIp, createRateLimiter } from "@/lib/rate-limit";
-import { checkLeagueName, DEFAULT_PERIOD, isPeriod, MAX_LEAGUE_MEMBERS, MAX_LEAGUES, parseLeagueCode } from "@/lib/ranking";
-import { createLeague, joinLeague, leagueInfo, leaveLeague, myLeagues } from "@/lib/ranking-server";
+import { checkLeagueName, MAX_LEAGUE_MEMBERS, MAX_LEAGUES, parseLeagueCode } from "@/lib/ranking";
+import { createLeague, joinLeague, joinOpenLeague, leagueInfo, leaveLeague, myLeagues } from "@/lib/ranking-server";
+import { levelParam } from "@/lib/porra";
+import { porraCutoffFor } from "@/lib/porra-server";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const MAX_CALLS = 40;
@@ -55,9 +59,8 @@ export async function GET(request: Request) {
       return unavailable(error);
     }
   }
-  const periodParam = params.get("periodo");
-  const period = isPeriod(periodParam) ? periodParam : DEFAULT_PERIOD;
-  return withUser(request, async (user) => json({ leagues: await myLeagues(user, period) }));
+  const level = levelParam(params.get("nivel"));
+  return withUser(request, async (user) => json({ leagues: await myLeagues(user, await porraCutoffFor(level)) }));
 }
 
 export async function POST(request: Request) {
@@ -90,6 +93,12 @@ export async function POST(request: Request) {
           default:
             return json({ error: "Esa liga ya no existe.", code: "not-found" }, 404);
         }
+      }
+      case "abierta": {
+        const joined = await joinOpenLeague(user);
+        if (joined.status === "ok" || joined.status === "already") return json({ code: joined.code, name: joined.name, already: joined.status === "already" });
+        if (joined.status === "limit") return json({ error: `Ya estás en ${MAX_LEAGUES} ligas: sal de alguna para entrar en una abierta.`, code: "limit" }, 409);
+        return json({ error: "Antes tienes que crear tu cuenta.", code: "no-account" }, 404);
       }
       case "leave": {
         const code = parseLeagueCode(typeof body.code === "string" ? body.code : "");

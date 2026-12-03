@@ -4,116 +4,18 @@
 import * as THREE from "three";
 import { cardVideoPose, type CardVideoPose } from "@/lib/card-video";
 import type { CardSpec } from "@/lib/player-card";
-import { dispose, loadCardFonts, studio } from "./card-kit";
+import { dispose, loadCardFonts } from "./card-kit";
+import { createScene, type StageScene } from "./stage-scene";
 import { buildCard, CARD_GLOW, loadCardImages } from "./card-model";
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** WebGL disponible (sin él, el inspector enseña la versión plana y no se ofrece el vídeo). */
-export function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
+export { hasWebGL } from "./stage-scene";
 
 /** Carga fuentes e imágenes y monta la carta (lo lento: se hace una vez por carta). */
 export async function prepareCard(spec: CardSpec): Promise<THREE.Group> {
   const [images] = await Promise.all([loadCardImages(spec), loadCardFonts()]);
   return buildCard(spec, images);
-}
-
-type Scene = {
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  key: THREE.DirectionalLight;
-  pivot: THREE.Group;
-  floor: THREE.Mesh;
-  setGlow: (glow: string | null) => void;
-  frame: (aspect: number) => void;
-  destroy: () => void;
-};
-
-/** Fondo dentro de la escena: el brillo del material detrás de la carta. */
-function backdrop(glow: string): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#020617";
-  ctx.fillRect(0, 0, 512, 512);
-  const ellipse = (cx: number, cy: number, rx: number, ry: number, color: string, stop: number) => {
-    ctx.save();
-    ctx.translate(cx * 512, cy * 512);
-    ctx.scale(rx * 512, ry * 512);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    g.addColorStop(0, color);
-    g.addColorStop(stop, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(-2, -2, 4, 4);
-    ctx.restore();
-  };
-  ellipse(0.5, 0.93, 0.4, 0.08, glow, 0.8);
-  ellipse(0.5, 0.46, 0.56, 0.5, glow, 0.9);
-  ellipse(0.5, -0.06, 0.3, 0.7, "rgba(255,255,255,.1)", 0.8);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function createScene(renderer: THREE.WebGLRenderer, { height = 4.15, width = 3.0 } = {}): Scene {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene();
-  const environment = studio(renderer);
-  scene.environment = environment;
-  const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 60);
-  const key = new THREE.DirectionalLight("#ffffff", 2.1);
-  key.position.set(2.4, 4.2, 5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.012;
-  Object.assign(key.shadow.camera, { left: -2.4, right: 2.4, top: 2.6, bottom: -2.4, near: 1, far: 14 });
-  scene.add(key, new THREE.AmbientLight("#8fa5c8", 0.25));
-  const pivot = new THREE.Group();
-  scene.add(pivot);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.4 }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -1.63;
-  floor.receiveShadow = true;
-  floor.visible = false;
-  scene.add(floor);
-
-  const setGlow = (glow: string | null) => {
-    (scene.background as THREE.Texture | null)?.dispose?.();
-    scene.background = glow ? backdrop(glow) : null;
-  };
-  // Encuadre: toda la carta, también en un móvil estrecho
-  const frame = (aspect: number) => {
-    camera.aspect = aspect;
-    const t = Math.tan((camera.fov * Math.PI) / 360);
-    const dist = Math.max(height / 2 / t, width / 2 / t / aspect);
-    camera.position.set(0, 0, dist + 0.4);
-    camera.lookAt(0, 0, 0);
-    camera.updateProjectionMatrix();
-  };
-  const destroy = () => {
-    for (const child of [...pivot.children]) {
-      pivot.remove(child);
-      dispose(child);
-    }
-    dispose(floor);
-    setGlow(null);
-    environment.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
-  };
-  return { renderer, scene, camera, key, pivot, floor, setGlow, frame, destroy };
 }
 
 // ---------------------------------------------------------------- visor del inspector
@@ -242,14 +144,14 @@ export function createCardViewer(host: HTMLElement, card: THREE.Group, spec: Car
 
 // ---------------------------------------------------------------- render fuera de pantalla (imagen y vídeo)
 
-type Offscreen = { scene: Scene; width: number; height: number };
+type Offscreen = { scene: StageScene; width: number; height: number };
 let offscreen: Offscreen | null = null;
 
 /**
  * Un solo renderizador fuera de pantalla para la imagen y el vídeo de compartir (WebGL tiene pocos contextos): se
  * reutiliza y cambia de tamaño según lo que se pida. Fondo transparente: lo pone quien compone la imagen.
  */
-function offscreenScene(width: number, height: number): Scene {
+function offscreenScene(width: number, height: number): StageScene {
   if (!offscreen) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1);

@@ -1,11 +1,11 @@
-// Juegos (Tarea 8.1): día del reto, resultados, divisiones, racha con escudo y resultado en emojis.
+// Juegos (Tarea 8.1; rehecha en la 8.13): día del reto, resultados, racha con escudo y resultado en emojis.
 // Puro y sin dependencias de React (lo usan los tests con `node --test`); el almacén está en `games-store.ts`.
 //
 // Reglas de la Fase 8: la solución, los puntos y el número de intento los decide el servidor de cada reto
-// (Tareas 8.2-8.4). Aquí solo se guarda en el dispositivo lo que el servidor dio por bueno, y al llegar las
-// cuentas (8.5) no se fía de estos puntos. El nivel (ELO, que sube y baja) sale de estos resultados: `elo.ts`.
-// Nada de esto depende de resultados de partidos: los tres retos son
-// de salarios, radares y carreras, así que se ven igual en los tres niveles de spoilers.
+// (Tareas 8.2-8.4, 8.10 y 8.11). Aquí solo se guarda en el dispositivo lo que el servidor dio por bueno, y al llegar las
+// cuentas (8.5) no se fía de estos puntos. Los puntos y la liga del Reto (Tarea 8.13) salen de estos resultados: `reto.ts`.
+// Nada de esto depende de resultados de partidos: los retos son de salarios, radares, carreras, historia de la NBA y
+// mapas de tiro de antes de la última jornada, así que se ven igual en los tres niveles de spoilers.
 import { addDays, formatDayMonth, formatWeekday } from "./game-day.ts";
 
 export const GAMES_STORAGE_KEY = "hoopmeter:juegos";
@@ -14,13 +14,17 @@ export const GAMES_STORAGE_KEY = "hoopmeter:juegos";
 export const CHALLENGE_TZ = "Europe/Madrid";
 export const CHALLENGE_HOUR = 7;
 
-export type ChallengeId = "mas-o-menos" | "adivina" | "carrera";
+/**
+ * "reto" = el Reto del día (Tarea 8.13: radar o mapa de tiro, el mismo para todos). Los demás son los retos rápidos de
+ * las ligas privadas (Tarea 8.14); la Porra y el Quinteto, los de noche, se guardan aparte (`porra.sql`, `quinteto.sql`).
+ */
+export type ChallengeId = "reto" | "mas-o-menos" | "carrera" | "3x3";
 
 export type Challenge = {
   id: ChallengeId;
   name: string;
   tagline: string;
-  /** Tope de puntos al día (Tarea 8.6: 60 + 20 + 20; los dos que se pueden copiar pesan poco). */
+  /** Tope de puntos al día. */
   maxPoints: number;
   /** Tarea en la que llega: hasta entonces sale como "Pronto". */
   task: string;
@@ -29,12 +33,12 @@ export type Challenge = {
 };
 
 export const CHALLENGES: readonly Challenge[] = [
-  { id: "mas-o-menos", name: "¿Más o menos?", tagline: "Salarios, medias y promedios contrarreloj. Preguntas solo para ti", maxPoints: 60, task: "8.2", ready: true, href: "/juegos/mas-o-menos" },
-  { id: "adivina", name: "Adivina el jugador", tagline: "Por la huella de su radar, en 6 intentos", maxPoints: 20, task: "8.3", ready: true, href: "/juegos/adivina" },
-  { id: "carrera", name: "Carrera oculta", tagline: "Por sus temporadas, con equipos o sin ellos", maxPoints: 20, task: "8.4", ready: true, href: "/juegos/carrera-oculta" },
+  { id: "reto", name: "El Reto", tagline: "¿Quién es? Por su radar o su mapa de tiro, en 6 intentos", maxPoints: 20, task: "8.13", ready: true, href: "/juegos/reto" },
+  // Tarea 8.14: los retos de las ligas privadas, de 0 a 10 cada uno
+  { id: "mas-o-menos", name: "¿Más o menos?", tagline: "Salarios, medias y promedios contrarreloj. Preguntas solo para ti", maxPoints: 10, task: "8.14", ready: true, href: "/juegos/mas-o-menos" },
+  { id: "carrera", name: "Carrera oculta", tagline: "Por sus temporadas, con equipos o sin ellos", maxPoints: 10, task: "8.14", ready: true, href: "/juegos/carrera-oculta" },
+  { id: "3x3", name: "3×3", tagline: "Una franquicia y un logro en cada casilla", maxPoints: 10, task: "8.14", ready: true, href: "/juegos/3x3" },
 ];
-
-export const DAILY_MAX_POINTS = CHALLENGES.reduce((sum, c) => sum + c.maxPoints, 0);
 
 const challengeById = new Map(CHALLENGES.map((c) => [c.id, c]));
 
@@ -101,48 +105,6 @@ export function challengeTitle(day: string | null): string {
 const isDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 // ---------------------------------------------------------------------------------------------------------
-// Divisiones: por ELO (`elo.ts`), que sube y baja; Sexto Hombre y Titular no se pierden una vez alcanzadas.
-// Quien juega como la mitad de la gente se queda en Titular (1.000); All-Star, MVP y Hall of Fame piden jugar mejor
-// que casi todos día tras día.
-
-export type Division = { id: string; name: string; from: number };
-
-export const DIVISIONS: readonly Division[] = [
-  { id: "rookie", name: "Rookie", from: 0 },
-  { id: "sexto-hombre", name: "Sexto Hombre", from: 400 },
-  { id: "titular", name: "Titular", from: 800 },
-  { id: "all-star", name: "All-Star", from: 1_100 },
-  { id: "mvp", name: "MVP", from: 1_250 },
-  { id: "hall-of-fame", name: "Hall of Fame", from: 1_400 },
-];
-
-export type DivisionStanding = {
-  division: Division;
-  /** 1 = Rookie … 6 = Hall of Fame. */
-  rank: number;
-  next: Division | null;
-  /** ELO que falta para la siguiente (0 en Hall of Fame). */
-  toNext: number;
-  /** Avance dentro de la división actual, de 0 a 1 (1 en Hall of Fame). */
-  progress: number;
-};
-
-/** La división de un ELO. */
-export function divisionOf(elo: number): DivisionStanding {
-  const safe = Math.max(0, Math.floor(elo));
-  const index = DIVISIONS.findLastIndex((d) => safe >= d.from);
-  const division = DIVISIONS[index];
-  const next = DIVISIONS[index + 1] ?? null;
-  return {
-    division,
-    rank: index + 1,
-    next,
-    toNext: next ? next.from - safe : 0,
-    progress: next ? (safe - division.from) / (next.from - division.from) : 1,
-  };
-}
-
-// ---------------------------------------------------------------------------------------------------------
 // Resultados guardados en el dispositivo
 
 /** Cada marca del resultado: acierto, cerca o fallo. Una fila por intento (en ¿Más o menos?, filas de diez preguntas). */
@@ -157,11 +119,6 @@ export type ChallengeResult = {
   /** Para compartir: cada fila, una cadena de marcas ("oocx"). */
   rows: string[];
   /**
-   * El par del reto ese día (de 0 a 1: lo que sacó la mitad de la gente), tal como estaba al apuntarlo: con él se
-   * calcula el ELO (`elo.ts`). Falta mientras no se ha podido preguntar al servidor.
-   */
-  par?: number;
-  /**
    * El recibo que firmó el servidor del reto (Tarea 8.5, `game-receipt.ts`): con él, el resultado pasa a la cuenta sin
    * fiarse de estos puntos. Se quita al mandarlo a la cuenta. Falta si se jugó sin la clave del servidor (en local).
    */
@@ -173,7 +130,7 @@ export type ChallengeResult = {
   ranked?: true;
 };
 
-/** La partida de hoy de un reto que se juega con calma (Adivina, Carrera oculta): solo su número, para seguirla al volver. */
+/** La partida de hoy de un reto que se juega con calma (Adivina, Carrera oculta, 3×3): solo su número, para seguirla al volver. */
 export type OpenRun = { day: string; run: string };
 
 export type GamesProgress = {
@@ -225,19 +182,16 @@ function sanitizeResult(value: unknown): ChallengeResult | null {
   if (!isDay(day) || !challenge) return null;
   if (typeof points !== "number" || !Number.isInteger(points) || points < 0 || points > challenge.maxPoints) return null;
   const cleanRows = Array.isArray(rows) ? rows.filter(isMarksRow).slice(0, MAX_ROWS) : [];
-  const { par, receipt, ranked } = value as { par?: unknown; receipt?: unknown; ranked?: unknown };
+  const { receipt, ranked } = value as { receipt?: unknown; ranked?: unknown };
   return {
     day,
     game: challenge.id,
     points,
     rows: cleanRows,
-    ...(isPar(par) ? { par } : {}),
     ...(isReceiptToken(receipt) ? { receipt } : {}),
     ...(ranked === true ? { ranked: true as const } : {}),
   };
 }
-
-const isPar = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0 && value < 1;
 
 /** Lo guardado, sin fiarse: fuera lo que no cuadra, un solo resultado por reto y día (el primero) y en orden. */
 export function parseProgress(raw: string | null): GamesProgress {
@@ -301,18 +255,6 @@ export function addEndless(progress: GamesProgress, streak: number): GamesProgre
   return isEndless(streak) && streak > progress.endless ? { ...progress, endless: streak } : progress;
 }
 
-/**
- * Apunta el par de un resultado que aún no lo tenía (el primero que se supo: no cambia después, así que el ELO
- * de un día no se mueve por la noche). Devuelve el mismo objeto si no cambia nada.
- */
-export function addPar(progress: GamesProgress, day: string, game: ChallengeId, par: number): GamesProgress {
-  const index = progress.results.findIndex((r) => r.day === day && r.game === game);
-  if (index < 0 || progress.results[index].par !== undefined || !isPar(par)) return progress;
-  const results = [...progress.results];
-  results[index] = { ...results[index], par };
-  return { ...progress, results };
-}
-
 /** Quita los recibos ya mandados a la cuenta (Tarea 8.5): estén o no en ella, no se vuelven a mandar. */
 export function dropReceipts(progress: GamesProgress, sent: ReadonlySet<string>): GamesProgress {
   if (!progress.results.some((r) => r.receipt && sent.has(r.receipt))) return progress;
@@ -326,10 +268,6 @@ export function dropReceipts(progress: GamesProgress, sent: ReadonlySet<string>)
     }),
   };
 }
-
-/** Los resultados de los últimos días que aún no tienen par (el servidor solo lo sabe dos días). */
-export const missingPars = (progress: GamesProgress, today: string): ChallengeResult[] =>
-  progress.results.filter((r) => r.par === undefined && r.day <= today && r.day >= addDays(today, -1));
 
 export const totalPoints = (progress: GamesProgress): number => progress.results.reduce((sum, r) => sum + r.points, 0);
 

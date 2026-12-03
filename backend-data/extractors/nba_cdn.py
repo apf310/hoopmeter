@@ -14,6 +14,8 @@ RETRIES = 3
 
 SCHEDULE_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
 BOXSCORE_URL = "https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json"
+# Jugada a jugada (Tarea 8.11): guarda también las temporadas cerradas, con las coordenadas de cada tiro
+PLAYBYPLAY_URL = "https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_{game_id}.json"
 # Índice estático de todos los jugadores de la historia con su primera y última temporada. Está en
 # stats.nba.com, pero en /js/data (archivos estáticos), que no bloquea la nube.
 PLAYER_INDEX_URL = "https://stats.nba.com/js/data/ptsd/stats_ptsd.js"
@@ -60,6 +62,10 @@ def schedule() -> dict:
 
 def boxscore(game_id: str) -> dict:
     return get(BOXSCORE_URL.format(game_id=game_id))["game"]
+
+
+def playbyplay(game_id: str) -> dict:
+    return get(PLAYBYPLAY_URL.format(game_id=game_id))["game"]
 
 
 def player_index() -> dict[int, tuple[int, int]]:

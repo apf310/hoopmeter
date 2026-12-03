@@ -1,4 +1,4 @@
-// La "foto del día" de los retos iguales para todos (Tareas 8.3 y 8.4): Adivina el jugador y Carrera oculta. Solo servidor.
+// La "foto del día" de los retos iguales para todos (Tareas 8.3, 8.4, 8.10 y 8.11): Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego. Solo servidor.
 //
 // La foto (el jugador del día y todo lo que hace falta para jugar) se hace con el primer jugador del día y se guarda en
 // `game_days` (`backend-data/juegos.sql`): así es la misma para todos durante todo el día aunque el job diario cambie
@@ -28,8 +28,8 @@ export function createDayStore<P extends { day: string; target: number }, D>(
     repeatDays: number;
     /** Los datos de la base de datos con los que se hace la foto. */
     load: () => Promise<D>;
-    /** La foto de ese día sin repetir a los de `recent`; null si no hay a quién poner. */
-    build: (data: D, day: string, recent: ReadonlySet<number>, rng: Rng) => P | null;
+    /** La foto de ese día sin repetir a los de `recent`; null si no hay a quién poner (Tiro Ciego la acaba con otra consulta). */
+    build: (data: D, day: string, recent: ReadonlySet<number>, rng: Rng) => P | null | Promise<P | null>;
   }
 ) {
   const days = new Map<string, DayEntry<P>>();
@@ -51,7 +51,7 @@ export function createDayStore<P extends { day: string; target: number }, D>(
         ? (callGameDb("game_day_recent", { p_secret: key, p_game: game, p_since: addDays(day, -repeatDays) }) as Promise<number[] | null>).catch(() => null)
         : Promise.resolve(null),
     ]);
-    const puzzle = build(data, day, new Set(recent ?? []), seededRng(seedOf(`${game}:${day}:${key ?? ""}`)));
+    const puzzle = await build(data, day, new Set(recent ?? []), seededRng(seedOf(`${game}:${day}:${key ?? ""}`)));
     if (!puzzle) throw new Error("No hay jugadores para el reto");
 
     if (key) {

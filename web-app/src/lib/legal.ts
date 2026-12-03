@@ -5,6 +5,7 @@
 import { ACCOUNT_STORAGE_KEY, ACCOUNT_VERIFIER_KEY } from "./account.ts";
 import { FAVORITES_COOKIE, FAVORITES_STORAGE_KEY } from "./favorites.ts";
 import { GAMES_STORAGE_KEY } from "./games.ts";
+import { PASSPORT_STORAGE_KEY } from "./pasaporte.ts";
 import { PUSH_STORAGE_KEY } from "./push.ts";
 import { LEAGUE_INVITE_KEY } from "./ranking.ts";
 import { RECENT_SEARCH_KEY } from "./search.ts";
@@ -21,7 +22,7 @@ export const LEGAL = {
 } as const;
 
 /** Fecha de la última versión de los textos (ISO). */
-export const LEGAL_UPDATED = "2026-11-28";
+export const LEGAL_UPDATED = "2026-12-03";
 
 export const LEGAL_PAGES = [
   { href: "/acerca", label: "Acerca de" },
@@ -86,8 +87,15 @@ export const DEVICE_DATA: readonly DeviceItem[] = [
   {
     key: GAMES_STORAGE_KEY,
     where: "localStorage",
-    what: "Tus resultados de los juegos de cada día (con lo que sacó la mitad de la gente ese día, para calcular tu ELO, y el recibo que firma el servidor para pasarlos a tu cuenta), tu racha, tu récord del modo infinito y el número de tus partidas de hoy de Adivina el jugador y Carrera oculta, para seguirlas al volver. Con cuenta, mandan los resultados de la cuenta.",
+    what: "Tus resultados de los juegos de cada día (de ellos salen tus puntos y tu liga; con el recibo que firma el servidor para pasarlos a tu cuenta), tu racha, tu récord del modo infinito y el número de tus partidas de hoy (el Reto, Carrera oculta y el 3×3), para seguirlas al volver. Con cuenta, mandan los resultados de la cuenta.",
     lasts: "Hasta que borres los datos.",
+    clearable: true,
+  },
+  {
+    key: PASSPORT_STORAGE_KEY,
+    where: "localStorage",
+    what: "Tu pasaporte: los partidos que marcas con «Lo he visto» (id, jornada, hora y equipos), tu nota de cada uno, la insignia «Testigo» y cuándo los cambiaste. Con cuenta, se sincroniza con ella (gana el cambio más reciente de cada partido).",
+    lasts: "Hasta que los quites o borres los datos.",
     clearable: true,
   },
   {

@@ -5,6 +5,7 @@
 //   POST {action: "rename", alias}               → {alias} (409 code "taken" o "too-soon" con `next`)
 //   POST {action: "claim", receipts: [...]}      → {results}: apunta los resultados con recibo válido y da todos los de la cuenta
 //   POST {action: "favorites", favorites, at}    → {favorites, at}: los que valen (gana el cambio más reciente)
+//   POST {action: "passport", changes: [...]}    → {entries}: apunta los cambios del pasaporte y da el de la cuenta (8.12)
 //   DELETE                                        → {ok}: borra la cuenta, sus datos y el usuario de Auth
 // El alias se comprueba aquí (`checkAlias`: formato, reservados y palabras ofensivas). Nunca el nivel de spoilers.
 import { ALIAS_MESSAGES, checkAlias } from "@/lib/alias";
@@ -18,9 +19,11 @@ import {
   MAX_CLAIM,
   renameAccount,
   saveFavorites,
+  syncPassport,
 } from "@/lib/account-server";
 import { parseFavorites } from "@/lib/favorites";
 import { LEGAL } from "@/lib/legal";
+import { readChanges } from "@/lib/pasaporte";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const WINDOW_MS = 60_000;
@@ -93,6 +96,11 @@ export async function POST(request: Request) {
         // Solo lo que se guardaría en el dispositivo: ids, nombres y equipo, con el tope de siempre
         const favorites = parseFavorites(JSON.stringify(body.favorites ?? null));
         return json(await saveFavorites(user, favorites, at));
+      }
+      case "passport": {
+        const changes = readChanges(body.changes);
+        if (!changes) return json({ error: "Pasaporte no válido" }, 400);
+        return json({ entries: await syncPassport(user, changes) });
       }
       default:
         return json({ error: "Acción no válida" }, 400);

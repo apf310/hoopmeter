@@ -1,7 +1,7 @@
 -- =============================================================
 -- Tarea 8.5: cuentas (Supabase Auth con Google): alias, favoritos y resultados de los juegos.
 -- Ejecutar en Supabase > SQL Editor DESPUÉS de gm.sql y juegos.sql (usa `private.gm_check_secret` y
--- `private.game_par_stats`), y antes de ranking.sql (Tarea 8.6). Volver a ejecutarlo no rompe nada.
+-- `private.game_par_stats`), y antes de ranking.sql (Tarea 8.6) y premios.sql (Tarea 8.7). Volver a ejecutarlo no rompe nada.
 --
 -- Quién es cada uno lo dice Supabase Auth (`auth.users`: el id y el email que da Google). Aquí solo va lo de la app: el
 -- alias, los favoritos y los resultados. Las dos tablas son PRIVADAS (RLS sin policy) y las funciones piden la clave del
@@ -14,9 +14,11 @@
 -- Tarea 8.6: un resultado puntúa en el ranking (`ranked`) solo si su partida se empezó con la sesión de esa cuenta y llega
 -- antes de que cierre su día (lo decide la web con el recibo: `countsForRanking`). El ELO de cada cuenta lo calcula la
 -- web con los resultados de aquí y lo guarda con `account_set_elo` (para enseñar la división de cada uno en el ranking).
+-- Tarea 8.13: el Reto del día ('reto') y `accounts.elo` guarda ya los **puntos del Reto** de la temporada (no un ELO): con
+-- ellos se ordena el ranking general (`ranking_puntos`, ranking.sql) y se enseña la liga de cada uno.
 --
--- Borrar la cuenta (`account_delete`) borra el usuario de Auth y, con él, todo lo suyo. Quien entra con Google y no llega
--- a elegir alias no tiene cuenta: lo que dio Google se borra a los 7 días.
+-- Borrar la cuenta (`account_delete`) borra el usuario de Auth y, con él, todo lo suyo (también sus piezas, Tarea 8.7).
+-- Quien entra con Google y no llega a elegir alias no tiene cuenta: lo que dio Google se borra a los 7 días.
 -- El nivel de spoilers nunca se guarda aquí.
 -- =============================================================
 
@@ -29,6 +31,8 @@ create table if not exists public.accounts (
     favorites_at     bigint not null default 0,      -- ms del dispositivo que los cambió: gana el cambio más reciente
     elo              integer not null default 0,     -- ELO tras su último reto (Tarea 8.6, `eloOf` en lib/elo.ts)…
     elo_season       integer,                        -- …y la temporada de ese reto (la web aplica el reinicio de octubre)
+    seal             text,                           -- su mejor pieza, junto al alias en el ranking (Tarea 8.7, premios.sql)
+    showcase         uuid[],                         -- las 3 piezas de su perfil público (null = sus 3 mejores)
     created_at       timestamptz not null default now(),
     constraint accounts_alias_format check (alias ~ '^[A-Za-zÑñ0-9_]{3,16}$'),
     constraint accounts_alias_key_format check (alias_key ~ '^[a-z0-9_]{3,16}$')
@@ -37,7 +41,7 @@ create table if not exists public.accounts (
 create table if not exists public.account_results (
     seq        bigint generated always as identity,  -- orden en que llegaron (dentro de un día, el de juego)
     user_id    uuid not null references auth.users (id) on delete cascade,
-    game       text not null check (game in ('mas-o-menos', 'adivina', 'carrera')),
+    game       text not null check (game in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro')),
     day        date not null,                        -- día del reto (España, cambia a las 7:00)
     points     smallint not null check (points between 0 and 60),
     total_ms   integer not null default 0 check (total_ms >= 0),   -- tiempo de respuesta (desempate, Tarea 8.6)
@@ -54,6 +58,12 @@ create table if not exists public.account_results (
 alter table public.accounts add column if not exists elo integer not null default 0;
 alter table public.accounts add column if not exists elo_season integer;
 alter table public.account_results add column if not exists ranked boolean not null default false;
+-- Tarea 8.7
+alter table public.accounts add column if not exists seal text;
+alter table public.accounts add column if not exists showcase uuid[];
+-- Tareas 8.10 y 8.11: el 3×3 y Tiro Ciego; Tarea 8.13: el Reto
+alter table public.account_results drop constraint if exists account_results_game_check;
+alter table public.account_results add constraint account_results_game_check check (game in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro'));
 -- El ranking suma por días
 create index if not exists account_results_ranked_day on public.account_results (day, user_id) where ranked;
 
@@ -231,7 +241,7 @@ begin
 end;
 $$;
 
--- El ELO de la cuenta, calculado por la web con sus resultados (Tarea 8.6)
+-- Los puntos del Reto de la cuenta (Tarea 8.13; antes, el ELO de la 8.6), calculados por la web con sus resultados
 create or replace function public.account_set_elo(p_secret text, p_user uuid, p_elo integer, p_season integer) returns void
 language plpgsql
 security definer

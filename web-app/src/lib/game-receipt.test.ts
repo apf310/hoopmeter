@@ -10,7 +10,7 @@ const receipt: Receipt = {
   run: "0b9f3c1e-2a4d-4e6f-8a1b-2c3d4e5f6a7b",
   game: "mas-o-menos",
   day: "2026-11-28",
-  points: 44,
+  points: 8,
   ms: 151_234,
   rows: ["ooxoooxooo", "oooooxoooo", "ooxooooooo"],
 };
@@ -27,7 +27,7 @@ describe("recibos · firma", () => {
   it("cambiar los puntos (o cualquier dato) rompe la firma", () => {
     const token = signReceipt(receipt, key);
     const [version, , signature] = token.split(".");
-    for (const change of [{ points: 60 }, { day: "2026-11-27" }, { run: "1b9f3c1e-2a4d-4e6f-8a1b-2c3d4e5f6a7b" }, { game: "adivina" }]) {
+    for (const change of [{ points: 9 }, { day: "2026-11-27" }, { run: "1b9f3c1e-2a4d-4e6f-8a1b-2c3d4e5f6a7b" }, { game: "reto" }]) {
       const data = Buffer.from(JSON.stringify({ ...receipt, ...change })).toString("base64url");
       assert.equal(verifyReceipt(`${version}.${data}.${signature}`, key), null, JSON.stringify(change));
     }
@@ -44,7 +44,7 @@ describe("recibos · firma", () => {
   });
 
   it("ni firmados valen datos imposibles", () => {
-    for (const bad of [{ points: 61 }, { game: "adivina", points: 21 }, { points: -1 }, { points: 1.5 }, { rows: ["ooz"] }, { day: "ayer" }, { user: "yo" }]) {
+    for (const bad of [{ points: 11 }, { game: "reto", points: 21 }, { points: -1 }, { points: 1.5 }, { rows: ["ooz"] }, { day: "ayer" }, { user: "yo" }]) {
       assert.equal(verifyReceipt(signReceipt({ ...receipt, ...bad } as Receipt, key), key), null, JSON.stringify(bad));
     }
   });
@@ -67,9 +67,9 @@ describe("recibos · en el servidor", () => {
   it("sin la clave del GM no hay recibo", () => {
     const before = process.env.GM_DB_SECRET;
     delete process.env.GM_DB_SECRET;
-    assert.equal(withReceipt({ points: 20, rows: ["ooooo"] }, { run: receipt.run, game: "adivina", day: receipt.day }).receipt, undefined);
+    assert.equal(withReceipt({ points: 20, rows: ["ooooo"] }, { run: receipt.run, game: "reto", day: receipt.day }).receipt, undefined);
     process.env.GM_DB_SECRET = "clave-de-prueba";
-    const signed = withReceipt({ points: 20, rows: ["ooooo"] }, { run: receipt.run, game: "adivina", day: receipt.day });
+    const signed = withReceipt({ points: 20, rows: ["ooooo"] }, { run: receipt.run, game: "reto", day: receipt.day });
     assert.ok(isReceiptToken(signed.receipt));
     if (before === undefined) delete process.env.GM_DB_SECRET;
     else process.env.GM_DB_SECRET = before;
@@ -80,20 +80,20 @@ describe("recibos · en el dispositivo", () => {
   const token = signReceipt(receipt, key);
 
   it("se guardan con el resultado y sobreviven a guardar y leer", () => {
-    const progress = addResult(EMPTY_PROGRESS, { day: receipt.day, game: receipt.game, points: 44, rows: receipt.rows, receipt: token });
+    const progress = addResult(EMPTY_PROGRESS, { day: receipt.day, game: receipt.game, points: 8, rows: receipt.rows, receipt: token });
     assert.equal(parseProgress(serializeProgress(progress)).results[0].receipt, token);
   });
 
   it("lo que no tiene forma de recibo no se guarda", () => {
-    const progress = addResult(EMPTY_PROGRESS, { day: receipt.day, game: receipt.game, points: 44, rows: [], receipt: "<script>" });
+    const progress = addResult(EMPTY_PROGRESS, { day: receipt.day, game: receipt.game, points: 8, rows: [], receipt: "<script>" });
     assert.equal(progress.results[0].receipt, undefined);
   });
 
   it("los mandados a la cuenta se quitan", () => {
-    const progress = addResult(EMPTY_PROGRESS, { day: receipt.day, game: receipt.game, points: 44, rows: [], receipt: token });
+    const progress = addResult(EMPTY_PROGRESS, { day: receipt.day, game: receipt.game, points: 8, rows: [], receipt: token });
     const after = dropReceipts(progress, new Set([token]));
     assert.equal(after.results[0].receipt, undefined);
-    assert.equal(after.results[0].points, 44);
+    assert.equal(after.results[0].points, 8);
     assert.equal(dropReceipts(after, new Set([token])), after);
   });
 });

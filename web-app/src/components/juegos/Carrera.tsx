@@ -29,8 +29,8 @@ import { playerPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { api, ApiError, attemptText, errorText, postMove } from "./game-api";
 import { PlayerGuessInput, teamText, TeamMark } from "./PlayerGuessInput";
-import { EloChange } from "./EloChange";
 import { ShareDayButton } from "./ShareDayButton";
+import { useGameBack } from "./liga/LeagueGate";
 
 const API = "/api/juegos/carrera";
 const GAME_ID = "carrera";
@@ -70,6 +70,7 @@ function teamPath(teams: readonly (readonly CareerTeam[])[]): CareerTeam[] {
  * volver. Nada depende de partidos: igual en los tres niveles de spoilers.
  */
 export function Carrera() {
+  const back = useGameBack();
   const progress = useGamesProgress();
   const clock = useChallengeClock();
   const [data, setData] = useState<Loaded | null>(null);
@@ -162,11 +163,11 @@ export function Carrera() {
       <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
         <div className="min-w-0">
           <Link
-            href="/juegos"
+            href={back.href}
             className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
           >
             <ArrowLeft aria-hidden className="size-3.5" />
-            Juegos · {challengeTitle(day)}
+            {back.label} · {challengeTitle(day)}
           </Link>
           <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">Carrera oculta</h1>
         </div>
@@ -587,6 +588,7 @@ function Reveal({
   current: string | null;
   nextIn: number | null;
 }) {
+  const back = useGameBack();
   const summary = view.summary!;
   // "1984-2003": del año en que empezó su primera temporada al año en que acabó la última; si sigue, "desde 2017"
   const from = seasonStart(seasons[0].season);
@@ -641,17 +643,16 @@ function Reveal({
           Su ficha <ChevronRight aria-hidden className="size-5" />
         </Link>
         <Link
-          href="/juegos"
+          href={back.href}
           className="inline-flex h-11.5 items-center bg-orange-500 px-4 font-display text-lg font-bold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
         >
-          Más retos
+          {back.done}
         </Link>
         <p className="w-full text-sm text-slate-400">
           {summary.solved && summary.withTeams && "Con sus equipos a la vista: la mitad de puntos. "}
           Jugador nuevo a las {CHALLENGE_HOUR}:00{nextIn !== null && <> (en {formatCountdown(nextIn)})</>}. Comparte tu resultado: va sin el nombre.
         </p>
       </div>
-      <EloChange day={view.day} game="carrera" />
     </section>
   );
 }
@@ -677,7 +678,6 @@ function DoneElsewhere({ result, nextIn }: { result: ChallengeResult; nextIn: nu
           Jugador nuevo a las {CHALLENGE_HOUR}:00{nextIn !== null && <> (en {formatCountdown(nextIn)})</>}.
         </p>
       </section>
-      <EloChange day={result.day} game="carrera" />
     </>
   );
 }

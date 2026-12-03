@@ -40,3 +40,6 @@ Thumbs.db
 /info_25nov/
 # Descargas reutilizables de los extractores que solo se lanzan a mano
 backend-data/.cache/
+
+# Tarea 8.10: descargas de stats.nba.com reanudables
+backend-data/.cache/

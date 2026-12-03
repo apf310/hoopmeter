@@ -8,9 +8,6 @@ import {
   challengeDay,
   challengeStart,
   CHALLENGES,
-  DAILY_MAX_POINTS,
-  divisionOf,
-  DIVISIONS,
   EMPTY_PROGRESS,
   formatCountdown,
   MAX_SHIELDS,
@@ -79,47 +76,17 @@ describe("challengeDay · cambian a las 7:00 de España", () => {
   });
 });
 
-describe("retos y puntos", () => {
-  it("el tope diario es el de la Tarea 8.6: 60 + 20 + 20", () => {
+describe("retos", () => {
+  it("el Reto (Tarea 8.13) primero, con 20 como mucho; los retos rápidos de las ligas (8.14), con 10", () => {
     assert.deepEqual(
-      CHALLENGES.map((c) => c.maxPoints),
-      [60, 20, 20]
+      CHALLENGES.map((c) => [c.id, c.maxPoints, c.ready]),
+      [
+        ["reto", 20, true],
+        ["mas-o-menos", 10, true],
+        ["carrera", 10, true],
+        ["3x3", 10, true],
+      ]
     );
-    assert.equal(DAILY_MAX_POINTS, 100);
-  });
-
-  it("divisiones en orden, de Rookie a Hall of Fame, desde 0 de ELO", () => {
-    assert.deepEqual(
-      DIVISIONS.map((d) => d.name),
-      ["Rookie", "Sexto Hombre", "Titular", "All-Star", "MVP", "Hall of Fame"]
-    );
-    assert.equal(DIVISIONS[0].from, 0);
-    for (let i = 1; i < DIVISIONS.length; i++) assert.ok(DIVISIONS[i].from > DIVISIONS[i - 1].from);
-  });
-
-  it("división, lo que falta y el avance (por ELO)", () => {
-    assert.deepEqual(divisionOf(0), { division: DIVISIONS[0], rank: 1, next: DIVISIONS[1], toNext: 400, progress: 0 });
-    const titular = divisionOf(950);
-    assert.equal(titular.division.name, "Titular");
-    assert.equal(titular.rank, 3);
-    assert.equal(titular.toNext, 1_100 - 950);
-    assert.equal(divisionOf(800).division.name, "Titular");
-    assert.equal(divisionOf(799).division.name, "Sexto Hombre");
-    const hall = divisionOf(2_500);
-    assert.equal(hall.division.name, "Hall of Fame");
-    assert.equal(hall.next, null);
-    assert.equal(hall.toNext, 0);
-    assert.equal(hall.progress, 1);
-    assert.equal(divisionOf(-50).division.name, "Rookie");
-  });
-
-  it("con más ELO nunca se está en una división más baja", () => {
-    let last = 0;
-    for (let p = 0; p <= 3_000; p += 7) {
-      const { rank } = divisionOf(p);
-      assert.ok(rank >= last);
-      last = rank;
-    }
   });
 });
 
@@ -127,21 +94,21 @@ const result = (day: string, game: ChallengeResult["game"], points: number, rows
 
 describe("resultados guardados", () => {
   it("un reto cuenta una vez al día: se queda el primero", () => {
-    const one = addResult(EMPTY_PROGRESS, result("2026-11-26", "mas-o-menos", 42));
-    const again = addResult(one, result("2026-11-26", "mas-o-menos", 60));
+    const one = addResult(EMPTY_PROGRESS, result("2026-11-26", "mas-o-menos", 7));
+    const again = addResult(one, result("2026-11-26", "mas-o-menos", 9));
     assert.equal(again, one);
-    assert.equal(totalPoints(again), 42);
-    const other = addResult(one, result("2026-11-26", "adivina", 15));
-    assert.equal(totalPoints(other), 57);
+    assert.equal(totalPoints(again), 7);
+    const other = addResult(one, result("2026-11-26", "reto", 15));
+    assert.equal(totalPoints(other), 22);
   });
 
   it("los puntos solo suman: nada negativo, decimal ni por encima del tope del reto", () => {
     let progress = EMPTY_PROGRESS;
-    progress = addResult(progress, result("2026-11-26", "adivina", -10));
-    progress = addResult(progress, result("2026-11-26", "adivina", 12.5));
-    progress = addResult(progress, result("2026-11-26", "adivina", 21));
+    progress = addResult(progress, result("2026-11-26", "reto", -10));
+    progress = addResult(progress, result("2026-11-26", "reto", 12.5));
+    progress = addResult(progress, result("2026-11-26", "reto", 21));
     assert.equal(progress, EMPTY_PROGRESS);
-    progress = addResult(progress, result("2026-11-26", "adivina", 20));
+    progress = addResult(progress, result("2026-11-26", "reto", 20));
     assert.equal(totalPoints(progress), 20);
   });
 
@@ -153,20 +120,20 @@ describe("resultados guardados", () => {
       v: 1,
       results: [
         result("2026-11-27", "carrera", 10, ["ox", "bad", "c"]),
-        result("2026-11-26", "mas-o-menos", 42),
-        result("2026-11-26", "mas-o-menos", 60),
-        { day: "ayer", game: "adivina", points: 5, rows: [] },
+        result("2026-11-26", "mas-o-menos", 7),
+        result("2026-11-26", "mas-o-menos", 9),
+        { day: "ayer", game: "reto", points: 5, rows: [] },
         { day: "2026-11-26", game: "porra", points: 5, rows: [] },
-        { day: "2026-11-26", game: "adivina", points: 999, rows: [] },
+        { day: "2026-11-26", game: "reto", points: 999, rows: [] },
       ],
     });
     const progress = parseProgress(raw);
-    assert.deepEqual(progress.results, [result("2026-11-26", "mas-o-menos", 42), result("2026-11-27", "carrera", 10, ["ox", "c"])]);
+    assert.deepEqual(progress.results, [result("2026-11-26", "mas-o-menos", 7), result("2026-11-27", "carrera", 10, ["ox", "c"])]);
     assert.deepEqual(parseProgress(serializeProgress(progress)), progress);
   });
 
   it("récord del modo infinito: solo sube, se guarda con lo demás y no se fía de lo guardado", () => {
-    const one = addResult(addEndless(EMPTY_PROGRESS, 12), result("2026-11-26", "mas-o-menos", 42));
+    const one = addResult(addEndless(EMPTY_PROGRESS, 12), result("2026-11-26", "mas-o-menos", 7));
     assert.equal(one.endless, 12);
     assert.equal(addEndless(one, 9), one);
     assert.equal(addEndless(one, 2.5), one);
@@ -179,16 +146,16 @@ describe("resultados guardados", () => {
 
   it("partida de hoy (Adivina): solo el número, una por reto, y no se fía de lo guardado", () => {
     const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    const one = addRun(EMPTY_PROGRESS, "adivina", { day: "2026-11-26", run: id });
-    assert.equal(openRun(one, "adivina", "2026-11-26"), id);
-    assert.equal(openRun(one, "adivina", "2026-11-27"), null);
+    const one = addRun(EMPTY_PROGRESS, "reto", { day: "2026-11-26", run: id });
+    assert.equal(openRun(one, "reto", "2026-11-26"), id);
+    assert.equal(openRun(one, "reto", "2026-11-27"), null);
     assert.equal(openRun(one, "carrera", "2026-11-26"), null);
-    assert.equal(addRun(one, "adivina", { day: "2026-11-26", run: id }), one);
-    assert.equal(addRun(one, "adivina", { day: "2026-11-26", run: "no-es-un-uuid" }), one);
-    const later = addRun(one, "adivina", { day: "2026-11-27", run: id });
-    assert.deepEqual(later.runs, { adivina: { day: "2026-11-27", run: id } });
+    assert.equal(addRun(one, "reto", { day: "2026-11-26", run: id }), one);
+    assert.equal(addRun(one, "reto", { day: "2026-11-26", run: "no-es-un-uuid" }), one);
+    const later = addRun(one, "reto", { day: "2026-11-27", run: id });
+    assert.deepEqual(later.runs, { reto: { day: "2026-11-27", run: id } });
     assert.deepEqual(parseProgress(serializeProgress(later)), later);
-    const raw = JSON.stringify({ results: [], runs: { adivina: { day: "ayer", run: id }, porra: { day: "2026-11-26", run: id }, carrera: { day: "2026-11-26", run: id, extra: 1 } } });
+    const raw = JSON.stringify({ results: [], runs: { reto: { day: "ayer", run: id }, porra: { day: "2026-11-26", run: id }, carrera: { day: "2026-11-26", run: id, extra: 1 } } });
     assert.deepEqual(parseProgress(raw).runs, { carrera: { day: "2026-11-26", run: id } });
   });
 });
@@ -254,7 +221,7 @@ describe("resultado en emojis", () => {
   it("cada reto con sus marcas y sus puntos, la racha y el enlace", () => {
     const text = shareText({
       day: "2026-11-26",
-      results: [result("2026-11-26", "adivina", 15, ["xxc", "ooo"]), result("2026-11-26", "mas-o-menos", 42, ["ooxooc"])],
+      results: [result("2026-11-26", "reto", 15, ["xxc", "ooo"]), result("2026-11-26", "mas-o-menos", 7, ["ooxooc"])],
       streakDays: 14,
       url: "https://hoopmeter.com/juegos",
     });
@@ -263,14 +230,14 @@ describe("resultado en emojis", () => {
       [
         "Hoopmeter · Retos del jueves 26 nov",
         "",
-        "¿Más o menos? · 42/60",
-        "🟩🟩🟥🟩🟩🟨",
-        "",
-        "Adivina el jugador · 15/20",
+        "El Reto · 15/20",
         "🟥🟥🟨",
         "🟩🟩🟩",
         "",
-        "57 puntos · 🔥 14 días",
+        "¿Más o menos? · 7/10",
+        "🟩🟩🟥🟩🟩🟨",
+        "",
+        "22 puntos · 🔥 14 días",
         "https://hoopmeter.com/juegos",
       ].join("\n")
     );

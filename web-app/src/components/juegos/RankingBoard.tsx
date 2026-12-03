@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Clock3, Flame, Medal, RotateCcw, ShieldCheck, Users } from "lucide-react";
+import { ChevronDown, Clock3, EyeOff, Flame, Gem, Medal, RotateCcw, ShieldCheck, Ticket, Users } from "lucide-react";
+import { useSpoilerLevel } from "@/context/SpoilerContext";
 import { useAccount, type AccountState } from "@/lib/account-store";
-import { CHALLENGE_HOUR, DIVISIONS, DAILY_MAX_POINTS } from "@/lib/games";
+import { formatShortDay } from "@/lib/game-day";
+import { CHALLENGE_HOUR } from "@/lib/games";
 import { useChallengeClock, useGamesProgress } from "@/lib/games-store";
 import {
   BEST_DAYS_PER_WEEK,
@@ -25,11 +27,15 @@ import {
   type PeriodRange,
 } from "@/lib/ranking";
 import { cachedBoard, loadBoard, RankingError } from "@/lib/ranking-client";
+import { BAND_POINTS, WINNER_POINTS } from "@/lib/porra";
+import { VALUATION_PER_POINT } from "@/lib/quinteto";
+import { MIN_ACCOUNT_DAYS, PIECES } from "@/lib/prizes";
 import { cn } from "@/lib/utils";
-import { DivisionEmblem } from "./DivisionEmblem";
+import { LIGAS, puntosOf } from "@/lib/reto";
+import { LigaArt } from "./liga/LigaArt";
 import { PrizeGlyph } from "./PrizeGlyph";
 
-const RANK_OF = new Map(DIVISIONS.map((d, i) => [d.id, i + 1]));
+const LIGA_NAME = new Map(LIGAS.map((l) => [l.id, l.name]));
 const ROWS_SKELETON = 8;
 
 /** Con sesión en este dispositivo (aunque aún no haya llegado la cuenta): la tabla lleva tu fila. */
@@ -37,24 +43,26 @@ export const hasSession = (account: AccountState) => account.status !== "unknown
 
 /**
  * La tabla de un periodo (del general o de una liga), al momento si ya se vio y pedida de nuevo detrás. Sin sesión, con
- * los puntos de este dispositivo para "irías el 37.º".
+ * los puntos de este dispositivo para "irías el 37.º" (en el general, los del Reto: Tarea 8.13). Con el nivel de
+ * spoilers: la Porra (Tarea 8.8) solo suma al día en el Nivel 3 y lo de otro nivel nunca se pinta.
  */
 export function useBoard(period: PeriodId, league: string | null) {
+  const level = useSpoilerLevel();
   const account = useAccount();
   const clock = useChallengeClock();
   const progress = useGamesProgress();
   const known = account.status !== "unknown" && clock !== null && progress !== null;
   const signedIn = hasSession(account);
-  const local = !signedIn && known ? periodPoints(progress.results, periodRange(period, clock.day)) : null;
+  const local = !signedIn && known ? (league === null ? puntosOf(progress.results).points : periodPoints(progress.results, periodRange(period, clock.day))) : null;
   const points = local && local > 0 ? local : null;
-  const key = `${period}|${league}|${signedIn}|${points}|${known}`;
+  const key = `${period}|${league}|${signedIn}|${points}|${known}|${level === 3}`;
   const [loaded, setLoaded] = useState<{ key: string; board: Board | null; failure: string | null; code: string | null }>({ key: "", board: null, failure: null, code: null });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!known || (league && !signedIn)) return;
     let cancelled = false;
-    loadBoard({ period, league, signedIn, points }).then(
+    loadBoard({ period, league, signedIn, points, level }).then(
       (board) => !cancelled && setLoaded({ key, board, failure: null, code: null }),
       (error) =>
         !cancelled &&
@@ -68,10 +76,10 @@ export function useBoard(period: PeriodId, league: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [key, known, period, league, signedIn, points, attempt]);
+  }, [key, known, period, league, signedIn, points, level, attempt]);
 
   const current = loaded.key === key ? loaded : null;
-  const board = current?.board ?? (known ? cachedBoard(period, league, signedIn, points) : null);
+  const board = current?.board ?? (known ? cachedBoard(period, league, signedIn, points, level) : null);
   return {
     board,
     failure: board ? null : (current?.failure ?? null),
@@ -132,8 +140,9 @@ function PrizeStrip({ board, range, now, league }: { board: Board | null; range:
         <p className="truncate font-display text-xl font-extrabold uppercase leading-tight text-white md:text-2xl">
           {board ? (prize ? prize.text : "Por el honor") : <span className="text-transparent">·</span>}
         </p>
+        <p className="truncate text-xs text-slate-400 sm:hidden">{[board ? (league ? people : `${people} compiten`) : "", range && now !== null ? closesText(range, now) : ""].filter(Boolean).join(" · ") || " "}</p>
       </div>
-      <div className="shrink-0 text-right text-xs leading-snug text-slate-400 md:text-sm">
+      <div className="hidden shrink-0 text-right text-xs leading-snug text-slate-400 sm:block md:text-sm">
         <p className="font-semibold text-slate-200">{board ? (league ? people : `${people} compiten`) : ""}</p>
         <p>{range && now !== null ? closesText(range, now) : ""}</p>
       </div>
@@ -158,8 +167,18 @@ function Row({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) => void
         onClick={() => onAlias(row.alias)}
         className="flex min-w-0 items-center gap-2 self-stretch text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400"
       >
-        <DivisionEmblem id={row.division} rank={RANK_OF.get(row.division) ?? 1} className="w-5" />
+        <span title={LIGA_NAME.get(row.liga)} className="shrink-0">
+          <LigaArt id={row.liga} size={28} className="size-7" />
+          <span className="sr-only">{LIGA_NAME.get(row.liga)}, </span>
+        </span>
         <span className={cn("truncate font-semibold", row.me ? "text-white" : "text-slate-100")}>@{row.alias}</span>
+        {/* Su mejor pieza (Tarea 8.7) */}
+        {row.seal && (
+          <span title={`Tiene ${PIECES[row.seal].name}`} className="shrink-0" style={{ color: PIECES[row.seal].color }}>
+            <PrizeGlyph piece={row.seal} className="size-4.5" />
+            <span className="sr-only">, tiene {PIECES[row.seal].name}</span>
+          </span>
+        )}
         {row.me && <span className="shrink-0 font-display text-xs font-bold uppercase tracking-wider text-orange-300">Tú</span>}
       </button>
       <span className="font-display text-xl font-extrabold tabular-nums text-white">{row.points.toLocaleString("es-ES")}</span>
@@ -171,7 +190,11 @@ function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: strin
   if (board && board.rows.length === 0) {
     return (
       <p className="border-b border-slate-800 px-4 py-8 text-center text-slate-300 md:px-8">
-        {board.period === "hoy" ? "Aún no ha puntuado nadie hoy: el primero se pone líder." : "Aún no ha puntuado nadie en este periodo."}
+        {board.league === null
+          ? "Aún no ha jugado nadie el Reto esta temporada: el primero se pone líder."
+          : board.period === "hoy"
+            ? "Aún no ha puntuado nadie hoy: el primero se pone líder."
+            : "Aún no ha puntuado nadie en este periodo."}
       </p>
     );
   }
@@ -221,7 +244,7 @@ function MyStanding({
   unrankedToday: boolean;
   signInPath: string;
 }) {
-  const periodName = board.period === "hoy" ? "hoy" : board.period === "semana" ? "esta semana" : board.period === "mes" ? "este mes" : "esta temporada";
+  const periodName = board.league === null ? "del Reto" : board.period === "hoy" ? "hoy" : board.period === "semana" ? "esta semana" : board.period === "mes" ? "este mes" : "esta temporada";
 
   if (board.me) {
     const { rank, points, prior } = board.me;
@@ -233,7 +256,7 @@ function MyStanding({
           <span className="text-3xl font-extrabold text-white tabular-nums">{rankText(rank)}</span>{" "}
           <span className="text-sm font-semibold text-slate-400">de {board.total.toLocaleString("es-ES")} · {points.toLocaleString("es-ES")} puntos</span>
         </p>
-        {board.period !== "hoy" && movement.kind !== "same" && (
+        {board.league !== null && board.period !== "hoy" && movement.kind !== "same" && (
           <p className={cn("font-display text-base font-bold uppercase tracking-wide", movement.kind === "down" ? "text-red-400" : "text-emerald-400")}>
             {movement.kind === "up" ? `▲ ${movement.places} desde ayer` : movement.kind === "down" ? `▼ ${movement.places} desde ayer` : "Nuevo hoy"}
           </p>
@@ -285,10 +308,10 @@ function MyStanding({
         Aún no puntúas {periodName}.{" "}
         {unrankedToday
           ? "Lo de hoy lo jugaste sin la sesión abierta y no cuenta: solo puntúan las partidas empezadas con tu cuenta."
-          : "Juega los retos con la sesión abierta y entras al momento."}
+          : "Juega el Reto con la sesión abierta y entras al momento."}
       </p>
       <Link href="/juegos" className="mt-2 inline-block font-display text-base font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300">
-        Ir a los retos ›
+        Ir al Reto ›
       </Link>
     </section>
   );
@@ -313,6 +336,7 @@ export function BoardView({
   return (
     <>
       <PrizeStrip board={board} range={range} now={now} league={board?.league != null} />
+      <PorraNote board={board} />
       {failure ? (
         <div className="border-b border-slate-800 px-4 py-6 md:px-8">
           <p className="text-sm text-red-300">{failure}</p>
@@ -335,6 +359,22 @@ export function BoardView({
   );
 }
 
+/**
+ * Tareas 8.8 y 8.9: en los Niveles 1 y 2, la Porra y el Quinteto solo suman las jornadas anteriores a la última empezada:
+ * "La Porra y el Quinteto, antes de la jornada del lun 30 · mantén pulsado Resultados…". Nada si este periodo no tiene
+ * ninguna oculta.
+ */
+export function PorraNote({ board }: { board: Board | null }) {
+  // El general son solo los puntos del Reto (Tarea 8.13): la Porra y el Quinteto suman en las ligas
+  if (!board?.league || !board.porraBefore || board.porraBefore > board.to) return null;
+  return (
+    <p className="flex items-start gap-2 border-b border-slate-800 px-4 py-2 text-xs text-slate-400 md:px-8">
+      <EyeOff aria-hidden className="mt-px size-3.5 shrink-0" />
+      <span>La Porra y el Quinteto, antes de la jornada del {formatShortDay(board.porraBefore)} · mantén pulsado Resultados para verlos al día</span>
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Cómo funciona
 
@@ -345,22 +385,31 @@ export function RankingRules() {
         <span className="font-display text-xl font-bold uppercase tracking-wide text-white md:text-2xl">Cómo funciona el ranking</span>
         <ChevronDown aria-hidden className="size-5 text-slate-400 transition-transform group-open:rotate-180" />
       </summary>
-      <div className="grid divide-y divide-slate-800 border-t border-slate-800 md:grid-cols-2 md:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <Rule icon={Medal} title="Los mismos puntos">
-          Juegas una vez y cuenta en todas partes: en el general y en todas tus ligas. Hasta {DAILY_MAX_POINTS} al día: 60 de ¿Más o
-          menos? y 20 de cada uno de los otros dos.
+      <div className="grid divide-y divide-slate-800 border-t border-slate-800 md:grid-cols-2 md:divide-y-0 lg:grid-cols-3 lg:divide-x">
+        <Rule icon={Medal} title="Los puntos del Reto">
+          El general ordena a todo Hoopmeter por los puntos del Reto de esta temporada, los mismos que te dan la liga. Acertar da 10, 15 o 20
+          según la media del jugador (y cada pista quita uno); fallar resta lo que marque tu liga.
         </Rule>
-        <Rule icon={Flame} title="Siempre se puede ganar">
-          Hoy, la semana y el mes empiezan de cero. La temporada suma tus {BEST_DAYS_PER_WEEK} mejores días de cada semana: faltar un día no te
-          hunde. Todo cambia a las {CHALLENGE_HOUR}:00. En las ligas de {LEAGUE_PRIZE_MIN} o más, el campeón de la semana también se lleva su
-          pieza.
-        </Rule>
-        <Rule icon={Clock3} title="Empates">
-          Gana quien tardó menos en ¿Más o menos? (el reloj es el del servidor). Si aún empatan, quien llegó antes.
+        <Rule icon={Flame} title="Temporada nueva cada octubre">
+          Cada 1 de octubre empieza otra: todos bajan dos ligas (nunca por debajo de Profesional si ya la tenían) y el general vuelve a
+          empezar. Todo cambia a las {CHALLENGE_HOUR}:00.
         </Rule>
         <Rule icon={ShieldCheck} title="Juego limpio">
-          Solo cuentan las partidas empezadas con tu cuenta abierta, y con ella cada reto se juega una vez al día: si se corta, sigues
-          donde ibas.
+          Solo cuentan las partidas empezadas con tu cuenta abierta, y con ella el Reto se juega una vez al día: si se corta, sigues donde
+          ibas. Lo que vale cada día es secreto hasta acabar, para todos.
+        </Rule>
+        <Rule icon={Ticket} title="Ligas privadas">
+          Tus ligas con amigos siguen con sus periodos (hoy, semana, mes y temporada). En la Porra, {WINNER_POINTS} puntos por cada ganador y{" "}
+          {BAND_POINTS} por cada nota acertada; en el Quinteto, uno por cada {VALUATION_PER_POINT} de valoración. Sin el nivel Resultados, suman
+          hasta antes de la última jornada empezada. La temporada suma tus {BEST_DAYS_PER_WEEK} mejores días de cada semana.
+        </Rule>
+        <Rule icon={Clock3} title="Empates">
+          En el general, a igualdad de puntos, por orden alfabético del alias. En las ligas, gana quien tardó menos en ¿Más o menos? y, si
+          aún empatan, quien llegó antes.
+        </Rule>
+        <Rule icon={Gem} title="Premios">
+          Piezas en 3D únicas, con el alias grabado. En las ligas de {LEAGUE_PRIZE_MIN} o más, el campeón de la semana se lleva su Parqué. Se
+          entregan 48 h después del cierre. Pueden ganarlas las cuentas con {MIN_ACCOUNT_DAYS} días o más.
         </Rule>
       </div>
     </details>
@@ -378,58 +427,3 @@ function Rule({ icon: Icon, title, children }: { icon: typeof Medal; title: stri
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------------------------------------
-// En /juegos
-
-/** "Ranking general · Noviembre · 128.º de 2.140 · ▲ 14 desde ayer" (prototipo del 25-nov). Mismo alto en cualquier estado. */
-export function RankingLine() {
-  const state = useBoard(DEFAULT_LINE_PERIOD, null);
-  const { board, day } = state;
-  const range = day ? periodRange(DEFAULT_LINE_PERIOD, day) : null;
-  const prize = prizeOf(DEFAULT_LINE_PERIOD, null);
-  let main: string | null = null;
-  let detail: string | null = null;
-  if (board) {
-    const leader = board.rows.find((r) => r.rank === 1);
-    if (board.me) {
-      const movement = movementOf(board.me.prior, board.me.rank);
-      const above = board.rows.find((r) => r.rank === board.me!.rank - 1);
-      main = `${rankText(board.me.rank)} de ${board.total.toLocaleString("es-ES")}`;
-      detail =
-        movement.kind === "up"
-          ? `Has subido ${movement.places} ${movement.places === 1 ? "puesto" : "puestos"} desde ayer`
-          : above
-            ? gapText(board.me.points, above)
-            : "Vas el primero";
-    } else if (board.as && state.localPoints) {
-      main = `Irías el ${rankText(board.as)}`;
-      detail = "Entra con tu cuenta para competir";
-    } else {
-      main = leader ? `Líder: @${leader.alias}` : "Aún no hay nadie";
-      detail = prize ? `En juego: ${prize.text}` : null;
-    }
-  } else if (state.failure) {
-    main = "Mira quién va primero";
-  }
-  return (
-    <Link
-      href="/juegos/ranking"
-      className="flex min-h-18 items-center gap-3 border-b border-slate-800 bg-gradient-to-r from-amber-400/10 to-transparent px-4 py-3 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
-    >
-      {prize && <PrizeGlyph piece={prize.piece} className="size-10 text-amber-300" />}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-display text-xs font-semibold uppercase tracking-[0.25em] text-amber-300/90">
-          Ranking general{range ? ` · ${periodTitle(range)}` : ""}
-        </span>
-        <span className={cn("block truncate font-display text-2xl font-extrabold uppercase leading-tight", main ? "text-white" : "text-transparent")}>
-          {main ?? "·"}
-        </span>
-        <span className="block min-h-[1lh] truncate text-sm text-slate-300">{detail ?? ""}</span>
-      </span>
-      <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500" />
-    </Link>
-  );
-}
-
-const DEFAULT_LINE_PERIOD: PeriodId = "mes";

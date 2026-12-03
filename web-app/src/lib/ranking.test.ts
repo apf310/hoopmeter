@@ -24,8 +24,8 @@ import {
   prizeOf,
   RANKING_GRACE_MS,
   rankText,
+  ligaIdOf,
   sinceText,
-  storedElo,
   weekStart,
   type BoardRow,
 } from "./ranking.ts";
@@ -43,7 +43,7 @@ describe("periodos", () => {
     assert.deepEqual(periodRange("semana", "2026-11-28"), { period: "semana", from: "2026-11-23", to: "2026-11-28", last: "2026-11-29", best5: false });
   });
 
-  it("hoy, el mes y la temporada (desde el 1 de octubre, como el ELO)", () => {
+  it("hoy, el mes y la temporada (desde el 1 de octubre, como el Reto)", () => {
     assert.deepEqual(periodRange("hoy", "2026-11-28"), { period: "hoy", from: "2026-11-28", to: "2026-11-28", last: "2026-11-28", best5: false });
     assert.deepEqual(periodRange("mes", "2026-11-28"), { period: "mes", from: "2026-11-01", to: "2026-11-28", last: "2026-11-30", best5: false });
     assert.equal(periodRange("mes", "2027-02-10").last, "2027-02-28");
@@ -68,6 +68,7 @@ describe("periodos", () => {
     const day = "2026-11-25";
     const at = challengeStart(day) + 3_600_000;
     assert.equal(closesText(periodRange("mes", day), at), "Quedan 5 días");
+    assert.equal(closesText(periodRange("mes", "2026-12-30"), at), "Cierra mañana");
     assert.equal(closesText(periodRange("semana", day), at), "Cierra el domingo");
     assert.equal(closesText(periodRange("semana", "2026-11-28"), at), "Cierra mañana");
     assert.equal(closesText(periodRange("hoy", day), challengeStart(addDays(day, 1)) - 3 * 3_600_000), "Cierra en 3 h");
@@ -124,22 +125,24 @@ describe("qué puntúa", () => {
 });
 
 describe("premios en juego", () => {
-  it("cada periodo del general tiene su pieza", () => {
-    assert.equal(prizeOf("hoy", null)?.name, "Pulso");
-    assert.equal(prizeOf("semana", null)?.name, "Parqué");
-    assert.equal(prizeOf("mes", null)?.text, "Prisma para el podio");
+  it("en el general, la Espiral para el podio de la temporada", () => {
     assert.equal(prizeOf("temporada", null)?.name, "Espiral");
+    assert.equal(prizeOf("temporada", null)?.text, "Espiral para el podio");
+    for (const period of ["hoy", "semana", "mes"] as const) assert.equal(prizeOf(period, null), null, period);
   });
 
-  it("en las ligas, solo la semana y en las de 5 o más", () => {
-    assert.equal(prizeOf("semana", { members: 5 })?.name, "Parqué");
-    assert.equal(prizeOf("semana", { members: 4 }), null);
-    for (const period of ["hoy", "mes", "temporada"] as const) assert.equal(prizeOf(period, { members: 50 }), null, period);
+  it("en las ligas de 5 o más: Parqué la semana y, con amigos, Espiral la temporada", () => {
+    assert.equal(prizeOf("semana", { members: 5, kind: "amigos" })?.name, "Parqué");
+    assert.equal(prizeOf("semana", { members: 20, kind: "abierta" })?.name, "Parqué");
+    assert.equal(prizeOf("temporada", { members: 5, kind: "amigos" })?.name, "Espiral");
+    assert.equal(prizeOf("mes", { members: 20, kind: "abierta" }), null);
+    assert.equal(prizeOf("semana", { members: 4, kind: "amigos" }), null);
+    assert.equal(prizeOf("temporada", { members: 4, kind: "amigos" }), null);
   });
 });
 
 describe("filas y textos", () => {
-  const row = (rank: number, me = false): BoardRow => ({ rank, alias: `a${rank}`, points: 100 - rank, division: "titular", me });
+  const row = (rank: number, me = false): BoardRow => ({ rank, alias: `a${rank}`, points: 100 - rank, liga: "profesional", me });
 
   it("los primeros, un hueco y tu alrededor, sin repetir", () => {
     const lines = boardLines([row(1), row(2), row(3), row(41), row(42, true), row(43)]);
@@ -167,7 +170,7 @@ describe("filas y textos", () => {
   });
 
   it("la línea de cada liga y el alta del perfil", () => {
-    const league = { code: "K7Q2M9XWPB4T", name: "Peña Basket", members: 8, rank: 2, points: 386, leader: { alias: "laia", points: 400 } };
+    const league = { code: "K7Q2M9XWPB4T", name: "Peña Basket", members: 8, rank: 2, points: 386, leader: { alias: "laia", points: 400 }, kind: "amigos" as const, month: null, slots: null, done: { rapido: false, noche: false } };
     assert.deepEqual(leagueLine(league), { status: "8 personas · vas 2.º", detail: "A 14 puntos del líder" });
     assert.deepEqual(leagueLine({ ...league, rank: 1, points: 400 }), { status: "8 personas · vas 1.º", detail: "Vas líder" });
     assert.deepEqual(leagueLine({ ...league, rank: null, points: 0 }), { status: "8 personas", detail: "Líder: @laia" });
@@ -176,11 +179,12 @@ describe("filas y textos", () => {
     assert.equal(sinceText(""), "");
   });
 
-  it("el ELO guardado de otra temporada llega ya con el reinicio de octubre", () => {
-    assert.equal(storedElo(1_300, 2026, "2027-03-01"), 1_300);
-    assert.equal(storedElo(1_300, 2026, "2027-10-01"), 1_050);
-    assert.equal(storedElo(600, 2026, "2027-10-01"), 600);
-    assert.equal(storedElo(0, null, "2027-10-01"), 0);
+  it("la liga de los puntos guardados de otra temporada llega ya con el reinicio de octubre (Tarea 8.13)", () => {
+    assert.equal(ligaIdOf(1_300, 2026, "2027-03-01"), "mvp");
+    assert.equal(ligaIdOf(1_300, 2026, "2027-10-01"), "profesional", "MVP − 2 = Profesional");
+    assert.equal(ligaIdOf(120, 2026, "2027-10-01"), "barrio", "Universidad − 2 = Barrio");
+    assert.equal(ligaIdOf(260, 2025, "2027-10-01"), "profesional", "el candado se mantiene aunque pasen dos temporadas");
+    assert.equal(ligaIdOf(0, null, "2027-10-01"), "barrio");
   });
 });
 

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export type GuessOption = { id: number; name: string; teamId: number | null; team: string | null; retired?: boolean };
 
 /**
- * Buscador de los retos de adivinar (Adivina el jugador y Carrera oculta): sugerencias como el buscador de la app
+ * Buscador de los retos de adivinar (Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego): sugerencias como el buscador de la app
  * (apellido, iniciales, sin tildes), sin los ya dichos. En el móvil se abren hacia arriba: el teclado las taparía.
  */
 export function PlayerGuessInput<T extends GuessOption>({
@@ -23,6 +23,8 @@ export function PlayerGuessInput<T extends GuessOption>({
   placeholder,
   hint,
   nothing,
+  label = "¿Quién es?",
+  marks = true,
 }: {
   options: readonly T[] | null;
   said: ReadonlySet<number>;
@@ -34,6 +36,10 @@ export function PlayerGuessInput<T extends GuessOption>({
   hint: string;
   /** Si lo escrito no da con nadie. */
   nothing: string;
+  /** Encima del buscador. */
+  label?: string;
+  /** Escudo del equipo en cada sugerencia (el 3×3 enseña los años, sin escudo). */
+  marks?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -73,7 +79,7 @@ export function PlayerGuessInput<T extends GuessOption>({
   return (
     <div className="px-4 pb-3 pt-4 md:px-8 md:pt-6">
       <label htmlFor={`${listId}-input`} className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">
-        ¿Quién es?
+        {label}
       </label>
       <div className="relative mt-1.5">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-slate-500" />
@@ -139,7 +145,7 @@ export function PlayerGuessInput<T extends GuessOption>({
                 onMouseEnter={() => setActive(i)}
                 className={cn("flex cursor-pointer items-center gap-3 border-t border-slate-800 px-3 py-2.5", i === active && "bg-slate-800")}
               >
-                <TeamMark teamId={option.teamId} />
+                {marks && <TeamMark teamId={option.teamId} />}
                 <span className="min-w-0 flex-1 truncate text-base text-white">{option.name}</span>
                 <span className="shrink-0 font-display text-sm font-bold uppercase tracking-wide text-slate-400">{teamText(option)}</span>
               </li>

@@ -389,8 +389,9 @@ export function clueText(key: ClueKey, profile: Profile): string {
 
 export const MAX_GUESSES = 6;
 /** Puntos según el intento en que se acierta (20 como mucho: Tarea 8.6). Sin acertar, 0, pero cuenta para la racha. */
-export const POINTS_BY_GUESS: readonly number[] = [20, 17, 14, 11, 8, 5];
-/** Con los equipos a la vista, la mitad (redondeando hacia arriba): 10, 9, 7, 6, 4 y 3. */
+/** 10 como mucho (Tarea 8.14, como cada reto de las ligas): la mitad de los de antes, redondeando hacia arriba. */
+export const POINTS_BY_GUESS: readonly number[] = [10, 9, 7, 6, 4, 3];
+/** Con los equipos a la vista, la mitad (redondeando hacia arriba): 5, 5, 4, 3, 2 y 2. */
 export const POINTS_WITH_TEAMS: readonly number[] = POINTS_BY_GUESS.map((p) => Math.ceil(p / 2));
 
 export const pointsFor = (attempts: number, solved: boolean, withTeams: boolean): number =>

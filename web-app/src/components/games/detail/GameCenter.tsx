@@ -9,6 +9,7 @@ import { KeyPlayers, LockedStats, NotStarted } from "@/components/games/detail/G
 import { GameSummary } from "@/components/games/detail/GameSummary";
 import { PlayByPlay } from "@/components/games/detail/PlayByPlay";
 import { PlayerGameSheet } from "@/components/games/detail/PlayerGameSheet";
+import { SeenRow } from "@/components/games/detail/SeenRow";
 import { ShotChartPanel } from "@/components/games/detail/ShotChart";
 import { Placeholder } from "@/components/games/detail/ui";
 import { GameCardExport, type GameShareView, type ShareStar } from "@/components/share/GameShareCard";
@@ -261,12 +262,17 @@ export function GameCenter({ game, day, away, home, keyPlayers, kickedOffAtRende
     share = !result ? null : result.status === "Scheduled" ? { level: 1 } : { level: 3, result, star: shareStar(detail), video: videoGame };
   }
   const featured = [away, home].flatMap((team) => keyPlayers.find((p) => p.team_id === team.id) ?? []);
+  // Pasaporte (Tarea 8.12): la nota de Hoopmeter solo si se está viendo (Nivel 2 o 3, nunca en diferido) para "Testigo"
+  const visibleScore = deferredPosition ? undefined : level === 2 ? (level2?.data ? (row2?.excitement_score ?? null) : undefined) : level === 3 ? (level3?.data ? (row3?.excitement_score ?? null) : undefined) : undefined;
 
   return (
     <>
       <GameHero game={game} day={day} away={away} home={home} view={hero}>
         {share && <GameCardExport game={game} day={day} away={away} home={home} view={share} featured={featured} />}
       </GameHero>
+
+      {/* "Lo he visto" desde la hora del salto inicial: no desbloquea nada */}
+      {kickedOff && <SeenRow game={game} day={day} level={deferredPosition ? 1 : level} score={visibleScore} />}
 
       {deferredPosition ? (
         <>
