@@ -5,6 +5,7 @@ import { Check, Share2 } from "lucide-react";
 import { shareText, type ChallengeResult } from "@/lib/games";
 import { isNativeApp, shareTextNatively } from "@/lib/native";
 import { cn } from "@/lib/utils";
+import { arcadeButton } from "./arcade/ui";
 
 /**
  * Comparte el día en emojis (Tarea 8.1): menú de compartir en el móvil y copiar en el escritorio (como el enlace del
@@ -45,9 +46,9 @@ export function ShareDayButton(
         onClick={share}
         aria-label="Compartir resultado"
         title="Compartir resultado"
-        className="inline-flex size-11.5 items-center justify-center border border-white/25 bg-slate-950/60 text-white outline-none transition-colors hover:border-orange-500 hover:bg-orange-500 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-orange-400 md:size-10"
+        className={arcadeButton({ tone: "royal", size: "icon" })}
       >
-        {status === "copied" ? <Check className="size-5 text-emerald-400" /> : <Share2 className="size-5" />}
+        {status === "copied" ? <Check strokeWidth={3} /> : <Share2 strokeWidth={2.5} />}
       </button>
     </span>
   );

@@ -268,6 +268,20 @@ describe("temporadas, sellos e insignias", () => {
     assert.equal(BADGES.length, new Set(BADGES.map((b) => b.id)).size);
   });
 
+  it("insignias: cuatro de cada metal, y dentro de cada serie el metal nunca baja al subir el objetivo", () => {
+    const count = (tier: string) => BADGES.filter((b) => b.tier === tier).length;
+    assert.deepEqual([count("bronce"), count("plata"), count("oro")], [4, 4, 4]);
+    const rank = { bronce: 0, plata: 1, oro: 2 } as const;
+    const series = [
+      ["primer-sello", "abonado", "socio", "palco", "cien-noches"],
+      ["media-liga", "pasaporte-completo"],
+    ];
+    for (const ids of series) {
+      const tiers = ids.map((id) => rank[BADGES.find((b) => b.id === id)!.tier]);
+      assert.deepEqual(tiers, [...tiers].sort((x, y) => x - y), ids.join(" → "));
+    }
+  });
+
   it("resumen: tu media, tu mejor partido y el equipo que más has visto; la media de Hoopmeter solo con notas", () => {
     let p = seen(g1, g2, g3);
     p = rateSeen(p, g1.id, 9, NOW + 10);

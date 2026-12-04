@@ -1,31 +1,35 @@
 "use client";
 
 // El tablero del Reto los días de radar (Tarea 8.13, sacado de Adivina el jugador, Tarea 8.3): el radar del jugador del
-// día y los intentos con sus cinco pistas. Solo pinta lo que devuelve el servidor.
+// día y los intentos con sus cinco pistas, que se voltean en cascada con un muelle (rediseño arcade). Solo pinta lo que
+// devuelve el servidor.
 import Image from "next/image";
 import { useEffect, useRef, type ReactNode } from "react";
+import { m } from "framer-motion";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { CLUE_LABEL, CLUE_ORDER, clueText, NEAR, type Clue, type ClueKey, type GuessRow, type PublicSuspect, type Radar } from "@/lib/adivina";
 import { teamLogoUrl } from "@/lib/nba-cdn";
 import { cn } from "@/lib/utils";
+import { arcadeKicker, arcadePanel } from "../arcade/ui";
 import { RadarHuella } from "../RadarHuella";
 
 /** El radar del jugador del día (mismo hueco antes de llegar: nada salta). */
 export function RadarPanel({ radar, season }: { radar: Radar | null; season: string | null }) {
   return (
-    <section aria-labelledby="radar-del-dia" className="border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pt-6">
-      <h2 id="radar-del-dia" className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
+    <section aria-labelledby="radar-del-dia" className="px-3 pb-3 pt-3 md:px-5 md:pt-4">
+      <h2 id="radar-del-dia" className={cn(arcadeKicker, "text-sky-300")}>
         Su radar · temporada {season ?? ""}
       </h2>
       <div className="mx-auto aspect-[400/312] w-full max-w-md">
-        {radar ? <RadarHuella radar={radar} /> : <div className="size-full animate-pulse bg-slate-900/60" aria-hidden />}
+        {radar ? <RadarHuella radar={radar} /> : <div className="size-full animate-pulse rounded-xl bg-slate-900/60" aria-hidden />}
       </div>
-      <p className="text-center text-xs text-slate-500">De 40 a 99 frente a la rotación · discontinua: la mitad de la liga</p>
+      <p className="text-center text-xs text-slate-400">De 40 a 99 frente a la rotación · discontinua: la mitad de la liga</p>
     </section>
   );
 }
 
-export function RadarGuesses({ guesses, pending }: { guesses: GuessRow[]; pending: PublicSuspect | null }) {
+/** `animateFrom`: intentos que ya había al abrir la partida (esos no se voltean, solo los nuevos). */
+export function RadarGuesses({ guesses, pending, animateFrom }: { guesses: GuessRow[]; pending: PublicSuspect | null; animateFrom: number }) {
   // El último arriba, junto al buscador
   const rows = guesses.map((g, i) => ({ g, n: i + 1 })).reverse();
   const list = useRef<HTMLOListElement>(null);
@@ -42,10 +46,10 @@ export function RadarGuesses({ guesses, pending }: { guesses: GuessRow[]; pendin
   }, [guesses.length]);
 
   return (
-    <section aria-label="Tus intentos" className="border-t border-slate-800">
-      <div className="grid grid-cols-5 gap-1 px-4 pt-2 md:px-8 lg:ml-auto lg:w-[24rem]">
+    <section aria-label="Tus intentos" className={arcadePanel({ tone: "slate" })}>
+      <div className="grid grid-cols-5 gap-1.5 px-3 pt-2.5">
         {CLUE_ORDER.map((k) => (
-          <span key={k} className="text-center font-display text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <span key={k} className="text-center font-display text-xs font-bold uppercase tracking-wider text-slate-300">
             {CLUE_LABEL[k]}
           </span>
         ))}
@@ -53,7 +57,7 @@ export function RadarGuesses({ guesses, pending }: { guesses: GuessRow[]; pendin
       <ol ref={list}>
         {pending && <PendingRow suspect={pending} n={guesses.length + 1} />}
         {rows.map(({ g, n }) => (
-          <Row key={g.id} guess={g} n={n} />
+          <Row key={g.id} guess={g} n={n} fresh={n > animateFrom} />
         ))}
       </ol>
     </section>
@@ -62,12 +66,12 @@ export function RadarGuesses({ guesses, pending }: { guesses: GuessRow[]; pendin
 
 function RowShell({ n, suspect, hit, children }: { n: number; suspect: PublicSuspect; hit?: boolean; children: ReactNode }) {
   return (
-    <li className="border-b border-slate-800/70 px-4 py-2 last:border-0 md:px-8 lg:flex lg:items-center lg:gap-4">
-      <p className="mb-1 flex min-w-0 items-center gap-2 lg:mb-0 lg:flex-1">
+    <li className="border-b border-white/5 px-3 py-2.5 last:border-0">
+      <p className="mb-1.5 flex min-w-0 items-center gap-2">
         <span
           className={cn(
-            "flex size-6 shrink-0 items-center justify-center font-display text-sm font-bold tabular-nums",
-            hit ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-300"
+            "arcade-text flex size-6 shrink-0 items-center justify-center rounded-md border font-display text-sm font-extrabold tabular-nums text-white",
+            hit ? "border-emerald-900 bg-gradient-to-b from-emerald-300 to-emerald-600" : "border-slate-950 bg-gradient-to-b from-slate-500 to-slate-700"
           )}
         >
           {n}
@@ -76,16 +80,18 @@ function RowShell({ n, suspect, hit, children }: { n: number; suspect: PublicSus
         <span className="min-w-0 truncate text-base font-semibold text-white">{suspect.name}</span>
         <span className="shrink-0 font-display text-sm font-bold uppercase tracking-wide text-slate-400">{suspect.team}</span>
       </p>
-      <div className="grid grid-cols-5 gap-1 lg:w-[24rem] lg:shrink-0">{children}</div>
+      <div className="grid grid-cols-5 gap-1.5" style={{ perspective: 600 }}>
+        {children}
+      </div>
     </li>
   );
 }
 
-function Row({ guess, n }: { guess: GuessRow; n: number }) {
+function Row({ guess, n, fresh }: { guess: GuessRow; n: number; fresh: boolean }) {
   return (
     <RowShell n={n} suspect={guess} hit={guess.hit}>
       {CLUE_ORDER.map((k, i) => (
-        <Tile key={k} clueKey={k} clue={guess.clues[k]} text={clueText(k, guess)} delay={i * 70} />
+        <Tile key={k} clueKey={k} clue={guess.clues[k]} text={clueText(k, guess)} index={fresh ? i : null} />
       ))}
     </RowShell>
   );
@@ -95,16 +101,16 @@ function PendingRow({ suspect, n }: { suspect: PublicSuspect; n: number }) {
   return (
     <RowShell n={n} suspect={suspect}>
       {CLUE_ORDER.map((k) => (
-        <span key={k} className="h-12 animate-pulse bg-slate-800 md:h-13" />
+        <span key={k} className="arcade-well h-12 animate-pulse rounded-lg md:h-13" />
       ))}
     </RowShell>
   );
 }
 
 const MARK_CLASS = {
-  o: "bg-emerald-500 text-slate-950",
-  c: "bg-amber-400 text-slate-950",
-  x: "bg-red-500/15 text-red-100 ring-1 ring-inset ring-red-500/40",
+  o: "arcade-text border-emerald-900 bg-gradient-to-b from-emerald-300 via-emerald-500 to-emerald-700 text-white",
+  c: "border-amber-800 bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 text-amber-950",
+  x: "border-red-950 bg-gradient-to-b from-red-800/70 to-red-950/90 text-red-100",
 } as const;
 
 const MARK_WORD = { o: "coincide", c: "cerca", x: "no coincide" } as const;
@@ -115,35 +121,40 @@ const DIRECTION_WORD: Record<"age" | "height" | "media", Record<"up" | "down", s
   media: { up: "tiene más media", down: "tiene menos media" },
 };
 
-/** Una pista: el dato del que has dicho, su color y, si no coincide, hacia dónde está el del día. Se destapa en cascada. */
-function Tile({ clueKey, clue, text, delay }: { clueKey: ClueKey; clue: Clue; text: string; delay: number }) {
+/**
+ * Una pista: el dato del que has dicho, su color y, si no coincide, hacia dónde está el del día. Las de un intento nuevo
+ * (`index`, su sitio en la fila) se voltean una detrás de otra con un muelle; las de una partida que se retoma, quietas.
+ */
+function Tile({ clueKey, clue, text, index }: { clueKey: ClueKey; clue: Clue; text: string; index: number | null }) {
   const Arrow = clue.dir === "up" ? ArrowUp : clue.dir === "down" ? ArrowDown : null;
   const direction = clue.dir && clueKey !== "conf" && clueKey !== "pos" ? `: el del día ${DIRECTION_WORD[clueKey][clue.dir]}` : "";
   return (
-    <span
+    <m.span
       role="img"
       aria-label={`${CLUE_LABEL[clueKey]} ${text}, ${MARK_WORD[clue.mark]}${direction}`}
-      style={{ animationDelay: `${delay}ms` }}
+      initial={index === null ? false : { rotateX: -95, scale: 0.8, opacity: 0 }}
+      animate={{ rotateX: 0, scale: 1, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 340, damping: 16, delay: (index ?? 0) * 0.13 }}
       className={cn(
-        "flex h-12 items-center justify-center gap-0.5 px-0.5 font-display font-extrabold uppercase leading-none animate-in fade-in zoom-in-90 fill-mode-both duration-300 motion-reduce:animate-none md:h-13",
+        "flex h-12 items-center justify-center gap-0.5 rounded-lg border-2 px-0.5 font-display font-extrabold uppercase leading-none shadow-[inset_0_2px_0_rgb(255_255_255/0.35),0_3px_0_rgb(0_0_0/0.45)] md:h-13",
         text.length > 5 ? "text-base md:text-lg" : "text-xl md:text-2xl",
         MARK_CLASS[clue.mark]
       )}
     >
       <span className="truncate">{text}</span>
       {Arrow && <Arrow aria-hidden className="size-4 shrink-0 md:size-5" strokeWidth={3} />}
-    </span>
+    </m.span>
   );
 }
 
 export function RadarLegend() {
   return (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 px-4 py-3 text-xs text-slate-400 md:px-8">
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-slate-400">
       <span className="flex items-center gap-1.5">
-        <span className="size-3 bg-emerald-500" aria-hidden /> Coincide
+        <span className="size-3 rounded-sm bg-emerald-500" aria-hidden /> Coincide
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="size-3 bg-amber-400" aria-hidden /> Cerca: ±{NEAR.age} años, ±{NEAR.height} cm, ±{NEAR.media} de media o posición en parte
+        <span className="size-3 rounded-sm bg-amber-400" aria-hidden /> Cerca: ±{NEAR.age} años, ±{NEAR.height} cm, ±{NEAR.media} de media o posición en parte
       </span>
       <span className="flex items-center gap-1.5">
         <ArrowUp aria-hidden className="size-3.5 text-slate-300" strokeWidth={3} />

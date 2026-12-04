@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Lock } from "lucide-react";
+import { ChevronRight, Crown, Lock } from "lucide-react";
 import { formatPoints, LIGAS, ligaOf, signedPoints, type Liga } from "@/lib/reto";
 import { cn } from "@/lib/utils";
-import { BallIcon, LigaArt } from "./LigaArt";
+import { arcadePanel, toneStyle } from "../arcade/ui";
+import { BallIcon, LigaShield } from "./LigaArt";
 import { LeagueChange } from "./LeagueChange";
 
 /** Lo que tarda el balón en ir de un sitio a otro de la barra. */
@@ -19,6 +20,9 @@ const frameOf = (points: number): Frame => {
   const s = ligaOf(points);
   return { liga: s.index, pos: s.progress, value: points, instant: true };
 };
+
+/** Los hitos de la barra: cada cuarto de liga. */
+const MILESTONES = [0.25, 0.5, 0.75] as const;
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -97,80 +101,104 @@ export function LeagueBar({ points, from = null, onOpen, className }: { points: 
   const liga = frame ? LIGAS[frame.liga] : null;
   const next = frame ? (LIGAS[frame.liga + 1] ?? null) : null;
   const move = frame && !frame.instant ? `${MOVE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : "0ms";
+  const pos = frame?.pos ?? 0;
 
   return (
-    <section aria-label="Tu liga" className={cn("relative overflow-hidden border-b border-slate-800", className)}>
-      {/* Brillo del color de la liga detrás del diorama */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-20 -top-24 size-80 rounded-full opacity-25 blur-3xl transition-colors duration-700"
-        style={{ background: liga?.color ?? "transparent" }}
-      />
+    <section aria-label="Tu liga" className={cn("px-3 pt-3 md:px-6", className)}>
       <button
         type="button"
         onClick={onOpen}
         disabled={!onOpen}
         aria-label={liga ? `Tu liga: ${liga.name}, ${formatPoints(frame!.value)} puntos. Ver todas las ligas` : "Tu liga"}
-        className="relative block w-full text-left outline-none transition-colors enabled:hover:bg-slate-900/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400"
+        className={cn(arcadePanel({ tone: "custom" }), "block w-full text-left outline-none transition-[filter] enabled:hover:brightness-110 focus-visible:ring-4 focus-visible:ring-white/60")}
+        style={toneStyle(liga?.color ?? "#475569")}
       >
-        <div className="flex items-center gap-3 px-4 pt-3 md:gap-5 md:px-8 md:pt-5">
-          <div className="size-20 shrink-0 md:size-28">
-            {liga ? (
-              <LigaArt key={liga.id} id={liga.id} size={112} priority className="size-full drop-shadow-[0_10px_18px_rgb(0_0_0/0.55)] animate-in fade-in zoom-in-90 duration-500 motion-reduce:animate-none" />
-            ) : (
-              <div className="size-full animate-pulse rounded-full bg-slate-900/60" />
-            )}
-          </div>
+        <div className="flex items-center gap-3 px-3 pt-3 md:gap-5 md:px-5 md:pt-4">
+          {liga ? (
+            <LigaShield key={liga.id} liga={liga} priority className="size-20 animate-in fade-in zoom-in-75 duration-500 motion-reduce:animate-none md:size-26" />
+          ) : (
+            <span className="size-20 shrink-0 animate-pulse rounded-2xl bg-slate-900/70 md:size-26" />
+          )}
           <div className="min-w-0 flex-1">
-            <p className="font-display text-[0.7rem] font-bold uppercase tracking-[0.25em] text-slate-400 md:text-xs">Tu liga</p>
-            <p className="flex min-h-[1lh] items-center gap-1.5 font-display text-3xl font-extrabold uppercase leading-none md:text-5xl" style={{ color: liga?.color }}>
+            <p className="font-display text-[0.7rem] font-extrabold uppercase tracking-[0.28em] text-slate-300 md:text-xs">Tu liga</p>
+            <p className="arcade-title flex min-h-[1lh] items-center gap-1.5 font-display text-3xl font-extrabold uppercase leading-none md:text-5xl" style={{ color: liga?.color }}>
               {liga?.name ?? ""}
-              {liga?.lock && <Lock aria-label="con candado: ya no bajas de aquí" className="size-4 text-slate-300 md:size-5" strokeWidth={2.5} />}
+              {liga?.lock && <Lock aria-label="con candado: ya no bajas de aquí" className="size-4.5 text-slate-200 md:size-6" strokeWidth={3} />}
             </p>
-            <p className="mt-1 flex items-center gap-1.5 font-display uppercase">
-              <BallIcon className="size-5 shrink-0 md:size-6" />
-              <span className="text-2xl font-extrabold leading-none text-white tabular-nums md:text-3xl">{frame ? formatPoints(shown) : "–"}</span>
-              <span className="text-sm font-semibold tracking-wide text-slate-400">puntos</span>
+            <p className="mt-1.5 flex items-center gap-1.5 font-display uppercase">
+              <BallIcon className="size-7 shrink-0 drop-shadow-[0_2px_3px_rgb(0_0_0/0.6)] md:size-8" />
+              <span className="arcade-gold-text text-4xl font-extrabold leading-none tabular-nums md:text-5xl">{frame ? formatPoints(shown) : "–"}</span>
+              <span className="arcade-text text-sm font-bold tracking-wider text-slate-200">puntos</span>
             </p>
           </div>
-          {onOpen && <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500" />}
+          {onOpen && <ChevronRight aria-hidden className="size-6 shrink-0 text-white/70" strokeWidth={3} />}
         </div>
 
-        <div className="px-4 pb-3 pt-2 md:px-8 md:pb-5">
-          <div className="relative mx-2.5 h-8">
-            <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden rounded-full bg-slate-800 ring-1 ring-inset ring-white/5">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${(frame?.pos ?? 0) * 100}%`,
-                  background: liga ? `linear-gradient(90deg, ${liga.color}55, ${liga.color})` : undefined,
-                  transition: `width ${move}`,
-                }}
-              />
-            </div>
-            {frame && (
-              <div
-                className="absolute top-1/2"
-                style={{ left: `${frame.pos * 100}%`, transform: "translate(-50%, -50%)", transition: `left ${move}` }}
-              >
-                <div style={{ transform: `rotate(${frame.pos * 540 + frame.liga * 90}deg)`, transition: `transform ${move}` }}>
-                  <BallIcon className="size-8 drop-shadow-[0_3px_6px_rgb(0_0_0/0.6)]" />
+        {/* El camino de la liga: emblema de la tuya, barra gruesa con hitos y emblema de la siguiente */}
+        <div className="px-3 pb-3 pt-2 md:px-5 md:pb-4">
+          <div className="flex items-center gap-1.5">
+            {liga ? <LigaShield liga={liga} art={false} className="size-8 md:size-9" /> : <span className="size-8 md:size-9" />}
+            <div className="relative h-10 min-w-0 flex-1">
+              <div className="arcade-well absolute inset-x-0 top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-full border-2 border-[#040815] md:h-6">
+                <div
+                  className="relative h-full overflow-hidden rounded-full"
+                  style={{
+                    width: `${pos * 100}%`,
+                    background: liga ? `linear-gradient(180deg, color-mix(in srgb, ${liga.color} 55%, #fff) 0%, ${liga.color} 45%, color-mix(in srgb, ${liga.color} 60%, #000) 100%)` : undefined,
+                    boxShadow: liga ? `0 0 12px ${liga.color}` : undefined,
+                    transition: `width ${move}`,
+                  }}
+                >
+                  {/* Brillo interior arriba y un destello que la recorre */}
+                  <span className="absolute inset-x-1.5 top-[3px] h-[30%] rounded-full bg-white/50" />
+                  <span className="arcade-sheen absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
                 </div>
-                {delta !== null && (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap font-display text-lg font-extrabold tabular-nums animate-in fade-in slide-in-from-bottom-3 duration-500 motion-reduce:animate-none",
-                      delta > 0 ? "text-emerald-400" : "text-red-400"
-                    )}
-                  >
-                    {signedPoints(delta)}
-                  </span>
-                )}
               </div>
+              {/* Hitos: un rombo cada cuarto de liga, encendido al pasarlo */}
+              {MILESTONES.map((m) => {
+                const lit = liga !== null && pos >= m;
+                return (
+                  <span
+                    key={m}
+                    aria-hidden
+                    className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[3px] border-2 transition-colors duration-500 md:size-3.5"
+                    style={{
+                      left: `${m * 100}%`,
+                      borderColor: lit ? "#fff" : "#1e293b",
+                      background: lit ? liga!.color : "#0b1226",
+                      boxShadow: lit ? `0 0 8px ${liga!.color}` : "inset 0 1px 2px rgb(0 0 0 / 0.8)",
+                    }}
+                  />
+                );
+              })}
+              {frame && (
+                <div className="absolute top-1/2 z-10" style={{ left: `${frame.pos * 100}%`, transform: "translate(-50%, -50%)", transition: `left ${move}` }}>
+                  <div style={{ transform: `rotate(${frame.pos * 540 + frame.liga * 90}deg)`, transition: `transform ${move}` }}>
+                    <BallIcon className="size-9 drop-shadow-[0_4px_5px_rgb(0_0_0/0.7)] md:size-10" />
+                  </div>
+                  {delta !== null && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "arcade-title absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap font-display text-2xl font-extrabold tabular-nums animate-in fade-in zoom-in-50 slide-in-from-bottom-3 duration-500 motion-reduce:animate-none",
+                        delta > 0 ? "text-emerald-300" : "text-red-300"
+                      )}
+                    >
+                      {signedPoints(delta)}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            {next ? (
+              <LigaShield liga={next} art={false} dim className="size-8 md:size-9" />
+            ) : liga ? (
+              <Crown aria-hidden className="size-7 shrink-0 text-amber-300 drop-shadow-[0_0_6px_rgb(252_211_77/0.7)]" strokeWidth={2.5} />
+            ) : (
+              <span className="size-8 md:size-9" />
             )}
           </div>
-          <div className="mx-2.5 flex justify-between gap-3 font-display text-sm font-bold uppercase tabular-nums text-slate-400 md:text-base">
+          <div className="flex justify-between gap-3 px-1 font-display text-sm font-extrabold uppercase tabular-nums text-slate-300 md:text-base">
             <span>{liga ? formatPoints(liga.from) : ""}</span>
             <span className="truncate">{next ? `${formatPoints(next.from)} · ${next.name}` : liga ? "Lo más alto" : ""}</span>
           </div>

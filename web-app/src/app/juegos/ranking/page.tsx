@@ -12,9 +12,9 @@ export const metadata: Metadata = pageMetadata({
 /** Ranking de los Juegos (Tarea 8.6). Página estática: la tabla llega de `/api/ranking` al hidratar. */
 export default function RankingPage() {
   return (
-    // Márgenes negativos: la página ocupa todo el ancho del área de contenido
-    <div className="-mx-4 -mt-4 md:-mx-8 md:-mt-8">
+    // El fondo y el ancho de la pantalla los pone `juegos/layout.tsx` (rediseño arcade)
+    <>
       <RankingScreen />
-    </div>
+    </>
   );
 }

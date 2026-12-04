@@ -14,9 +14,9 @@ export const metadata: Metadata = pageMetadata({
  */
 export default function RetoPage() {
   return (
-    // Márgenes negativos: la página ocupa todo el ancho del área de contenido
-    <div className="-mx-4 -mt-4 md:-mx-8 md:-mt-8">
+    // El fondo y el ancho de la pantalla los pone `juegos/layout.tsx` (rediseño arcade)
+    <>
       <Reto />
-    </div>
+    </>
   );
 }

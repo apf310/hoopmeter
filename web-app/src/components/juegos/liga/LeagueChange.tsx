@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { m } from "framer-motion";
 import { LIGAS, LOCK_INDEX, type Liga } from "@/lib/reto";
 import { cn } from "@/lib/utils";
+import { celebrate } from "../arcade/confetti";
+import { arcadeButton } from "../arcade/ui";
 import { LigaArt } from "./LigaArt";
 
 /** Destellos alrededor del diorama al subir (decorativos, fijos: el mismo dibujo siempre). */
@@ -24,10 +27,14 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   const up = dir > 0;
   const index = LIGAS.indexOf(liga);
+  const confettiCanvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  }, [dialog]);
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    // Al subir, confeti de su color (en el lienzo del diálogo: la capa superior taparía el de la página)
+    if (up) void celebrate({ colors: [liga.color], canvas: confettiCanvas.current });
+  }, [dialog, up, liga.color]);
 
   const detail = up
     ? liga.lock
@@ -46,6 +53,7 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-slate-950 p-0 text-white backdrop:bg-slate-950"
       style={{ background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${liga.color} 32%, #020617) 0%, #020617 68%)` }}
     >
+      <canvas ref={confettiCanvas} aria-hidden className="pointer-events-none absolute inset-0 z-10 size-full" />
       <div className="relative flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
         {/* Rayos girando detrás del diorama */}
         <div
@@ -57,7 +65,7 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
             WebkitMaskImage: "radial-gradient(circle, #000 15%, transparent 60%)",
           }}
         />
-        <p className={cn("relative font-display text-sm font-bold uppercase tracking-[0.35em] animate-in fade-in slide-in-from-top-4 duration-700", up ? "text-orange-400" : "text-slate-400")}>
+        <p className={cn("arcade-text relative font-display text-base font-extrabold uppercase tracking-[0.35em] animate-in fade-in slide-in-from-top-4 duration-700", up ? "text-amber-300" : "text-slate-400")}>
           {up ? "Subes de liga" : "Bajas de liga"}
         </p>
         <div className="relative size-64 md:size-80">
@@ -70,17 +78,16 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
                 style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, background: liga.color, animationDelay: `${delay}ms`, animationDuration: "1.6s" }}
               />
             ))}
-          <LigaArt
-            id={liga.id}
-            size={320}
-            priority
-            className={cn(
-              "relative size-full drop-shadow-[0_24px_40px_rgb(0_0_0/0.6)] fill-mode-both motion-reduce:animate-none",
-              up ? "animate-in zoom-in-50 fade-in duration-700 ease-out" : "animate-in slide-in-from-top-10 fade-in duration-700"
-            )}
-          />
+          <m.div
+            className="relative size-full"
+            initial={up ? { scale: 0.3, rotate: -14, opacity: 0 } : { y: -60, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, y: 0, opacity: 1 }}
+            transition={{ type: "spring", stiffness: up ? 210 : 160, damping: up ? 13 : 18 }}
+          >
+            <LigaArt id={liga.id} size={320} priority className="size-full drop-shadow-[0_24px_40px_rgb(0_0_0/0.6)]" />
+          </m.div>
         </div>
-        <h2 id="liga-cambio" className="relative font-display text-6xl font-extrabold uppercase leading-none animate-in fade-in zoom-in-90 delay-300 duration-500 fill-mode-both md:text-8xl" style={{ color: liga.color }}>
+        <h2 id="liga-cambio" className="arcade-title relative font-display text-6xl font-extrabold uppercase leading-none animate-in fade-in zoom-in-90 delay-300 duration-500 fill-mode-both md:text-8xl" style={{ color: liga.color }}>
           {liga.name}
         </h2>
         <p className="relative max-w-xs text-base text-slate-200 animate-in fade-in delay-500 duration-500 fill-mode-both">{detail}</p>
@@ -88,7 +95,7 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
           type="button"
           autoFocus
           onClick={() => dialog?.close()}
-          className="relative mt-4 inline-flex h-12 min-w-48 items-center justify-center bg-orange-500 px-6 font-display text-xl font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300"
+          className={cn(arcadeButton({ tone: up ? "gold" : "royal", size: "lg" }), "relative mt-5 min-w-56")}
         >
           Seguir
         </button>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronRight, Flame, Plus, Users } from "lucide-react";
+import { ChevronRight, Flame, Play, Plus, Users } from "lucide-react";
 import { GamesAccountLine } from "@/components/account/AccountLinks";
 import { PassportLine } from "@/components/pasaporte/PassportLine";
 import { NewPrizeBanner } from "@/components/prizes/PrizeLines";
@@ -17,6 +17,8 @@ import { leaguePath, rankText, type MyLeague } from "@/lib/ranking";
 import { cachedLeagues, joinOpenLeague, loadMyLeagues, RankingError } from "@/lib/ranking-client";
 import { entryOfDay, FORMAT_TEXT, formatOfDay, LIGAS, ligaOf, puntosOf, RETO_ID, signedPoints, type RetoFormat } from "@/lib/reto";
 import { cn } from "@/lib/utils";
+import { ArcadeChip, ArcadeHeader, ArcadeSectionTitle, CheckGem } from "./arcade/ArcadeHeader";
+import { arcadeButton, arcadeKicker, arcadePanel } from "./arcade/ui";
 import { LeagueBar } from "./liga/LeagueBar";
 import { LeagueRoad } from "./liga/LeagueRoad";
 import { hasSession } from "./RankingBoard";
@@ -43,23 +45,25 @@ export function GamesHub() {
 
   return (
     <>
-      <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
-        <div className="min-w-0">
-          <p className="truncate font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 sm:tracking-[0.3em]">
+      <ArcadeHeader
+        kicker={
+          <>
             {day ? `El Reto del ${formatWeekday(day, "long")}` : "El Reto de hoy"}
             {/* Siempre una línea (vacía hasta saber la hora del dispositivo): nada se mueve */}
-            <span className="text-slate-400">{clock ? ` · nuevo en ${formatCountdown(clock.next - clock.now)}` : ""}</span>
-          </p>
-          <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">Juegos</h1>
-        </div>
-        {streak && streak.days > 0 && (
-          <p className="flex shrink-0 items-center gap-1 font-display text-lg font-extrabold uppercase text-white tabular-nums" title="Días seguidos haciendo el Reto">
-            <Flame aria-hidden className="size-5 text-orange-400" />
-            {streak.days}
-            <span className="text-xs font-semibold tracking-wide text-slate-400">{streak.days === 1 ? "día" : "días"}</span>
-          </p>
-        )}
-      </header>
+            <span className="text-slate-300">{clock ? ` · nuevo en ${formatCountdown(clock.next - clock.now)}` : ""}</span>
+          </>
+        }
+        title="Juegos"
+        aside={
+          streak && streak.days > 0 ? (
+            <ArcadeChip title="Días seguidos haciendo el Reto" className="mb-1 border-orange-400/40">
+              <Flame aria-hidden className="size-5 fill-orange-500 text-amber-300" />
+              {streak.days}
+              <span className="text-xs font-bold tracking-wide text-slate-300">{streak.days === 1 ? "día" : "días"}</span>
+            </ArcadeChip>
+          ) : undefined
+        }
+      />
 
       <NewPrizeBanner />
       <LeagueBar points={puntos?.points ?? null} onOpen={() => setRoad(true)} />
@@ -74,8 +78,10 @@ export function GamesHub() {
 
       <PrivateLeagues />
 
-      <PassportLine />
-      <GamesAccountLine />
+      <div className="grid gap-2 px-3 pt-6 md:px-6">
+        <PassportLine />
+        <GamesAccountLine />
+      </div>
 
       {road && <LeagueRoad points={puntos?.points ?? null} onClose={() => setRoad(false)} />}
     </>
@@ -127,30 +133,50 @@ function FormatArt({ format, className }: { format: RetoFormat; className?: stri
 }
 
 /**
- * Sin jugar: el Reto en el centro. Lo que te juegas sin decir lo que vale hoy: acertar da de 10 a 20 según quién sea (y
- * cada pista quita uno); fallar, lo que marque tu liga.
+ * Sin jugar: el Reto en el centro, como el botón de jugar de un videojuego. Lo que te juegas sin decir lo que vale hoy:
+ * acertar da de 10 a 20 según quién sea (y cada pista quita uno); fallar, lo que marque tu liga.
  */
 function RetoCard({ format, fail, resume }: { format: RetoFormat; fail: number; resume: boolean }) {
   return (
-    <section aria-labelledby="reto-del-dia" className="relative overflow-hidden border-b border-slate-800 bg-gradient-to-br from-orange-500/15 via-transparent to-transparent">
-      <Link href="/juegos/reto" className="group flex items-center gap-4 px-4 py-5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:gap-8 md:px-8 md:py-7">
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-orange-400">El Reto · igual para todos</p>
-          <h2 id="reto-del-dia" className="font-display text-5xl font-extrabold uppercase leading-[0.9] text-white md:text-7xl">
-            ¿Quién es?
-          </h2>
-          <p className="mt-1 text-base text-slate-200">Hoy, {FORMAT_TEXT[format]}. 6 intentos.</p>
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 font-display text-base font-bold uppercase tracking-wide">
-            <span className="text-emerald-400">Aciertas: +10 a +20</span>
-            <span className="text-red-400">Fallas: −{fail}</span>
-          </p>
-          <p className="text-sm text-slate-400">Cuánto vale lo sabrás al acabar. Cada pista, un punto menos.</p>
-          <span className="mt-4 inline-flex h-12 items-center gap-1 bg-orange-500 px-6 font-display text-xl font-extrabold uppercase tracking-wide text-slate-950 transition-colors group-hover:bg-orange-400">
-            {resume ? "Seguir" : "Jugar"}
-            <ChevronRight aria-hidden className="size-5" />
-          </span>
+    <section aria-labelledby="reto-del-dia" className="px-3 pt-4 md:px-6">
+      <Link
+        href="/juegos/reto"
+        className={cn(arcadePanel({ tone: "gold" }), "group block outline-none transition-[filter] hover:brightness-110 focus-visible:ring-4 focus-visible:ring-white/60")}
+      >
+        <div className="relative flex items-center gap-3 px-4 pt-4 md:gap-8 md:px-7 md:pt-6">
+          <div className="relative z-10 min-w-0 flex-1">
+            <p className={cn(arcadeKicker, "text-amber-300")}>El Reto · igual para todos</p>
+            <h2 id="reto-del-dia" className="arcade-title mt-1.5 font-display text-6xl font-extrabold uppercase leading-[0.9] text-white md:text-8xl">
+              ¿Quién es?
+            </h2>
+            <p className="mt-1.5 text-base text-slate-100">Hoy, {FORMAT_TEXT[format]}. 6 intentos.</p>
+            <p className="mt-2.5 flex flex-wrap gap-1.5 font-display text-base font-extrabold uppercase tracking-wide">
+              <span className="arcade-text rounded-lg border border-emerald-300/40 bg-emerald-500/20 px-2.5 py-1 text-emerald-200">Aciertas +10 a +20</span>
+              <span className="arcade-text rounded-lg border border-red-300/40 bg-red-500/20 px-2.5 py-1 text-red-200">Fallas −{fail}</span>
+            </p>
+          </div>
+          {/* El dibujo del día sobre rayos que giran despacio */}
+          <div className="relative grid size-28 shrink-0 place-items-center md:size-44">
+            <span
+              aria-hidden
+              className="absolute -inset-6 animate-[spin_24s_linear_infinite] rounded-full motion-reduce:animate-none"
+              style={{
+                background: "repeating-conic-gradient(from 0deg, rgb(252 211 77 / 0.22) 0deg 9deg, transparent 9deg 22deg)",
+                maskImage: "radial-gradient(circle, #000 25%, transparent 68%)",
+                WebkitMaskImage: "radial-gradient(circle, #000 25%, transparent 68%)",
+              }}
+            />
+            <span aria-hidden className="absolute inset-2 rounded-full bg-[radial-gradient(circle,rgb(252_211_77/0.25)_0%,transparent_70%)]" />
+            <FormatArt format={format} className="relative w-full drop-shadow-[0_8px_14px_rgb(0_0_0/0.6)] transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" />
+          </div>
         </div>
-        <FormatArt format={format} className="w-28 shrink-0 transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none md:w-44" />
+        <div className="flex flex-col gap-2 px-4 pb-5 pt-4 md:flex-row md:items-center md:gap-5 md:px-7 md:pb-6">
+          <span className={cn(arcadeButton({ tone: "gold", size: "lg", follow: true }), "w-full md:w-auto")}>
+            <Play aria-hidden className="fill-current" />
+            {resume ? "Seguir" : "Jugar"}
+          </span>
+          <span className="text-sm text-slate-300">Cuánto vale lo sabrás al acabar. Cada pista, un punto menos.</span>
+        </div>
       </Link>
     </section>
   );
@@ -159,29 +185,36 @@ function RetoCard({ format, fail, resume }: { format: RetoFormat; fail: number; 
 /** Jugado: casi nada. "Reto hecho", lo que dio y cuándo llega el siguiente. */
 function RetoDone({ delta, solved, next }: { delta: number | null; solved: boolean; next: number | null }) {
   return (
-    <Link
-      href="/juegos/reto"
-      className="flex min-h-14 items-center gap-3 border-b border-slate-800 px-4 py-2.5 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
-    >
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", solved ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-300")}>
-        <Check aria-hidden className="size-5" strokeWidth={3} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-display text-lg font-extrabold uppercase leading-tight text-white">
-          Reto hecho
-          {delta !== null && <span className={cn("ml-2 tabular-nums", delta > 0 ? "text-emerald-400" : delta < 0 ? "text-red-400" : "text-slate-400")}>{signedPoints(delta)}</span>}
+    <div className="px-3 pt-4 md:px-6">
+      <Link
+        href="/juegos/reto"
+        className={cn(
+          arcadePanel({ tone: solved ? "emerald" : "slate", shape: "tight" }),
+          "flex min-h-16 items-center gap-3 px-3 py-2.5 outline-none transition-[filter] hover:brightness-110 focus-visible:ring-4 focus-visible:ring-white/60 md:px-5"
+        )}
+      >
+        <CheckGem solved={solved} />
+        <span className="min-w-0 flex-1">
+          <span className="arcade-text block font-display text-2xl font-extrabold uppercase leading-tight text-white">
+            Reto hecho
+            {delta !== null && <span className={cn("ml-2 tabular-nums", delta > 0 ? "text-emerald-300" : delta < 0 ? "text-red-300" : "text-slate-300")}>{signedPoints(delta)}</span>}
+          </span>
+          <span className="block truncate text-sm text-slate-300">
+            Otro a las {CHALLENGE_HOUR}:00{next !== null ? ` · en ${formatCountdown(next)}` : ""}
+          </span>
         </span>
-        <span className="block truncate text-sm text-slate-400">
-          Otro a las {CHALLENGE_HOUR}:00{next !== null ? ` · en ${formatCountdown(next)}` : ""}
-        </span>
-      </span>
-      <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500" />
-    </Link>
+        <ChevronRight aria-hidden className="size-6 shrink-0 text-white/60" strokeWidth={3} />
+      </Link>
+    </div>
   );
 }
 
 function RetoSkeleton() {
-  return <div aria-hidden className="h-60 animate-pulse border-b border-slate-800 bg-slate-900/40 md:h-72" />;
+  return (
+    <div className="px-3 pt-4 md:px-6">
+      <div aria-hidden className={cn(arcadePanel({ tone: "slate" }), "h-72 animate-pulse md:h-80")} />
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -224,41 +257,38 @@ function PrivateLeagues() {
   }
 
   return (
-    <section aria-labelledby="mis-ligas" className="border-b border-slate-800">
-      <h2 id="mis-ligas" className="px-4 pb-1 pt-4 font-display text-xs font-bold uppercase tracking-[0.25em] text-slate-400 md:px-8">
-        Tus ligas
-      </h2>
+    <section aria-labelledby="mis-ligas">
+      <ArcadeSectionTitle id="mis-ligas">Tus ligas</ArcadeSectionTitle>
       {signedIn && list && list.length > 0 ? (
-        <ul>
+        <ul className="grid gap-2 px-3 md:grid-cols-2 md:px-6">
           {list.map((league) => (
             <LeagueRow key={league.code} league={league} />
           ))}
         </ul>
       ) : signedIn && list === null ? (
-        <div aria-hidden className="mx-4 my-2 h-14 animate-pulse bg-slate-900/60 md:mx-8" />
+        <div aria-hidden className={cn(arcadePanel({ tone: "slate", shape: "tight" }), "mx-3 h-18 animate-pulse md:mx-6")} />
       ) : (
-        <p className="px-4 pb-1 text-sm text-slate-300 md:px-8">2 retos más cada día y una clasificación, como un fantasy: con tus amigos o con gente de tu nivel.</p>
+        <p className="px-4 pb-1 text-sm text-slate-300 md:px-6">2 retos más cada día y una clasificación, como un fantasy: con tus amigos o con gente de tu nivel.</p>
       )}
-      {!hasOpen && (
-        <button
-          type="button"
-          onClick={openLeague}
-          disabled={joining}
-          className="mx-4 mt-3 flex h-12 w-[calc(100%-2rem)] items-center justify-center gap-2 bg-orange-500 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 disabled:opacity-60 md:mx-8 md:w-auto md:px-6"
-        >
-          <Users aria-hidden className="size-5" />
-          {joining ? "Buscando liga…" : "Entrar en una liga abierta"}
-        </button>
-      )}
-      {error && <p className="px-4 pt-2 text-sm text-red-300 md:px-8">{error}</p>}
-      {!hasOpen && <p className="px-4 pt-1.5 text-xs text-slate-500 md:px-8">Te juntamos con {OPEN_LEAGUE_SIZE} de tu liga del Reto. Empieza de cero cada mes.</p>}
-      <Link
-        href="/juegos/ranking?ver=ligas"
-        className="flex min-h-12 items-center gap-2 px-4 py-2.5 font-display text-base font-bold uppercase tracking-wide text-orange-400 outline-none transition-colors hover:text-orange-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
-      >
-        <Plus aria-hidden className="size-4.5" />
-        Crear o unirme a una liga con amigos
-      </Link>
+      <div className="grid gap-3 px-3 pt-4 md:grid-cols-2 md:px-6">
+        {!hasOpen && (
+          <div>
+            <button type="button" onClick={openLeague} disabled={joining} className={cn(arcadeButton({ tone: "royal", size: "md" }), "w-full")}>
+              <Users aria-hidden />
+              {joining ? "Buscando liga…" : "Entrar en liga abierta"}
+            </button>
+            <p className="px-1 pt-2 text-xs text-slate-400">Te juntamos con {OPEN_LEAGUE_SIZE} de tu liga del Reto. Empieza de cero cada mes.</p>
+          </div>
+        )}
+        <div className={cn(hasOpen && "md:col-span-2")}>
+          <Link href="/juegos/ranking?ver=ligas" className={cn(arcadeButton({ tone: "slate", size: "md" }), "w-full")}>
+            <Plus aria-hidden strokeWidth={3} />
+            Liga con amigos
+          </Link>
+          <p className="px-1 pt-2 text-xs text-slate-400">Crea una o únete con su enlace.</p>
+        </div>
+      </div>
+      {error && <p className="px-4 pt-2 text-sm text-red-300 md:px-6">{error}</p>}
     </section>
   );
 }
@@ -270,32 +300,45 @@ function LeagueRow({ league }: { league: MyLeague }) {
   const pending = league.slots ? !league.done.rapido || !league.done.noche : false;
   const where = league.rank ? `${rankText(league.rank)} de ${league.members}` : `${league.members} ${league.members === 1 ? "persona" : "personas"}`;
   return (
-    <li className="border-t border-slate-800 first:border-t-0">
+    <li>
       <Link
         href={leaguePath(league.code)}
-        className="flex min-h-16 items-center gap-3 px-4 py-2.5 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
+        className={cn(
+          arcadePanel({ tone: open ? "royal" : "slate", shape: "tight" }),
+          "flex min-h-18 items-center gap-3 px-3 py-2.5 outline-none transition-[filter] hover:brightness-115 focus-visible:ring-4 focus-visible:ring-white/60"
+        )}
       >
         <span
           className={cn(
-            "relative flex size-10 shrink-0 items-center justify-center font-display text-base font-extrabold uppercase ring-1 ring-inset",
-            open ? "bg-orange-500/15 text-orange-300 ring-orange-500/40" : "bg-slate-900 text-slate-300 ring-slate-800"
+            "arcade-text relative flex size-12 shrink-0 items-center justify-center rounded-xl border-2 font-display text-lg font-extrabold uppercase text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_3px_0_rgb(0_0_0/0.55)]",
+            open ? "border-blue-950 bg-gradient-to-b from-blue-400 to-blue-700" : "border-slate-950 bg-gradient-to-b from-slate-500 to-slate-700"
           )}
         >
-          {open ? <Users aria-hidden className="size-5" /> : league.name.slice(0, 2)}
-          {pending && <span aria-label="retos por hacer hoy" className="absolute -right-1 -top-1 size-2.5 rounded-full bg-orange-500 ring-2 ring-slate-950" />}
+          {open ? <Users aria-hidden className="size-6" /> : league.name.slice(0, 2)}
+          {pending && (
+            <span
+              aria-label="retos por hacer hoy"
+              className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full border-2 border-slate-950 bg-gradient-to-b from-orange-300 to-orange-600 font-display text-xs font-extrabold text-white"
+            >
+              !
+            </span>
+          )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-white">{league.name}</span>
-          <span className="block truncate text-sm text-slate-400">
+          <span className="arcade-text block truncate font-display text-xl font-extrabold uppercase leading-tight text-white">{league.name}</span>
+          <span className="block truncate text-sm text-slate-300">
             {where} · {open ? "este mes" : "temporada"}
           </span>
           {league.slots && (
-            <span className="mt-0.5 flex flex-wrap gap-x-3 font-display text-xs font-bold uppercase tracking-wide">
+            <span className="mt-1 flex flex-wrap gap-1.5 font-display text-xs font-extrabold uppercase tracking-wide">
               {([
                 [league.slots.rapido, league.done.rapido],
                 [league.slots.noche, league.done.noche],
               ] as const).map(([game, done]) => (
-                <span key={game} className={done ? "text-emerald-400" : "text-orange-300"}>
+                <span
+                  key={game}
+                  className={cn("rounded-md border px-1.5 py-0.5", done ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300" : "border-orange-400/40 bg-orange-500/15 text-orange-200")}
+                >
                   {done ? "✓ " : ""}
                   {SHORT_NAME[game]}
                 </span>
@@ -303,7 +346,7 @@ function LeagueRow({ league }: { league: MyLeague }) {
             </span>
           )}
         </span>
-        <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500" />
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-white/60" strokeWidth={3} />
       </Link>
     </li>
   );

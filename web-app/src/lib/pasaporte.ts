@@ -303,25 +303,28 @@ export type BadgeId =
   | "critico"
   | "testigo";
 
-export type Badge = { id: BadgeId; name: string; rule: string; target: number };
+/** El metal del marco de cada insignia en el Pasaporte (rediseño arcade): por lo que cuesta conseguirla. */
+export type BadgeTier = "bronce" | "plata" | "oro";
+
+export type Badge = { id: BadgeId; name: string; rule: string; target: number; tier: BadgeTier };
 
 /** Hora de España a partir de la que un partido cuenta para "Trasnochador" (y hasta las 7:00). */
 export const NIGHT_OWL_FROM = 3;
 const NIGHT_OWL_TO = 7;
 
 export const BADGES: readonly Badge[] = [
-  { id: "primer-sello", name: "Primer sello", rule: "Tu primer partido visto de la temporada", target: 1 },
-  { id: "abonado", name: "Abonado", rule: "10 partidos vistos", target: 10 },
-  { id: "socio", name: "Socio", rule: "25 partidos vistos", target: 25 },
-  { id: "palco", name: "Palco", rule: "50 partidos vistos", target: 50 },
-  { id: "cien-noches", name: "Cien noches", rule: "100 partidos vistos", target: 100 },
-  { id: "media-liga", name: "Media liga", rule: "15 franquicias selladas", target: 15 },
-  { id: "pasaporte-completo", name: "Pasaporte completo", rule: "Las 30 franquicias selladas", target: 30 },
-  { id: "doble-sesion", name: "Doble sesión", rule: "Dos partidos de la misma jornada", target: 2 },
-  { id: "trasnochador", name: "Trasnochador", rule: `5 partidos que empiezan de madrugada (${NIGHT_OWL_FROM}:00-${NIGHT_OWL_TO}:00)`, target: 5 },
-  { id: "incondicional", name: "Incondicional", rule: "10 partidos de un mismo equipo", target: 10 },
-  { id: "critico", name: "Crítico", rule: "25 partidos con tu nota", target: 25 },
-  { id: "testigo", name: "Testigo", rule: "Ver un 9.5 o más (llega con la nota a la vista)", target: 1 },
+  { id: "primer-sello", name: "Primer sello", rule: "Tu primer partido visto de la temporada", target: 1, tier: "bronce" },
+  { id: "abonado", name: "Abonado", rule: "10 partidos vistos", target: 10, tier: "bronce" },
+  { id: "socio", name: "Socio", rule: "25 partidos vistos", target: 25, tier: "plata" },
+  { id: "palco", name: "Palco", rule: "50 partidos vistos", target: 50, tier: "oro" },
+  { id: "cien-noches", name: "Cien noches", rule: "100 partidos vistos", target: 100, tier: "oro" },
+  { id: "media-liga", name: "Media liga", rule: "15 franquicias selladas", target: 15, tier: "plata" },
+  { id: "pasaporte-completo", name: "Pasaporte completo", rule: "Las 30 franquicias selladas", target: 30, tier: "oro" },
+  { id: "doble-sesion", name: "Doble sesión", rule: "Dos partidos de la misma jornada", target: 2, tier: "bronce" },
+  { id: "trasnochador", name: "Trasnochador", rule: `5 partidos que empiezan de madrugada (${NIGHT_OWL_FROM}:00-${NIGHT_OWL_TO}:00)`, target: 5, tier: "bronce" },
+  { id: "incondicional", name: "Incondicional", rule: "10 partidos de un mismo equipo", target: 10, tier: "plata" },
+  { id: "critico", name: "Crítico", rule: "25 partidos con tu nota", target: 25, tier: "plata" },
+  { id: "testigo", name: "Testigo", rule: "Ver un 9.5 o más (llega con la nota a la vista)", target: 1, tier: "oro" },
 ];
 
 export type BadgeState = Badge & {

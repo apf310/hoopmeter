@@ -24,9 +24,9 @@ export default async function PassportPage() {
     .map((t) => ({ id: t.id, name: t.name, abbreviation: t.abbreviation, conference: t.conference, accent: teamAccent(t) }))
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
   return (
-    // Márgenes negativos: la página ocupa todo el ancho del área de contenido
-    <div className="-mx-4 -mt-4 md:-mx-8 md:-mt-8">
+    // El fondo y el ancho de la pantalla los pone `juegos/layout.tsx` (rediseño arcade)
+    <>
       <PassportScreen teams={teams} />
-    </div>
+    </>
   );
 }

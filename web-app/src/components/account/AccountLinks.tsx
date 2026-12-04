@@ -46,7 +46,7 @@ export function GamesAccountLine() {
   return (
     <Link
       href="/cuenta?volver=/juegos"
-      className="flex min-h-12 items-center gap-2 border-b border-slate-800 px-4 py-3 text-sm text-slate-400 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
+      className="flex min-h-12 items-center gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-3 text-sm text-slate-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] outline-none transition-colors hover:border-white/20 hover:bg-slate-900/70 focus-visible:ring-2 focus-visible:ring-orange-400 md:px-4"
     >
       <UserRound aria-hidden className={cn("size-4 shrink-0", account.status === "ready" ? "text-orange-400" : "text-slate-500")} />
       {line ? (

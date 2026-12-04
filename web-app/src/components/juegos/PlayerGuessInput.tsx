@@ -77,12 +77,12 @@ export function PlayerGuessInput<T extends GuessOption>({
   }
 
   return (
-    <div className="px-4 pb-3 pt-4 md:px-8 md:pt-6">
-      <label htmlFor={`${listId}-input`} className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">
+    <div className="px-3 pb-2 pt-3 md:px-4">
+      <label htmlFor={`${listId}-input`} className="arcade-text font-display text-sm font-extrabold uppercase tracking-[0.25em] text-amber-300">
         {label}
       </label>
       <div className="relative mt-1.5">
-        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-slate-500" />
+        <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-amber-300/80" strokeWidth={2.5} />
         <input
           ref={input}
           id={`${listId}-input`}
@@ -107,7 +107,7 @@ export function PlayerGuessInput<T extends GuessOption>({
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          className="h-13 w-full bg-slate-900 pl-11 pr-10 text-lg text-white ring-1 ring-inset ring-slate-700 outline-none placeholder:text-slate-500 focus:ring-2 focus:ring-orange-500 disabled:opacity-60"
+          className="arcade-well h-14 w-full rounded-xl border-2 border-slate-950 pl-11 pr-10 text-lg font-medium text-white outline-none transition-colors placeholder:text-slate-500 focus:border-amber-400 disabled:opacity-60"
         />
         {query && (
           <button
@@ -131,7 +131,7 @@ export function PlayerGuessInput<T extends GuessOption>({
           <ul
             id={listId}
             role="listbox"
-            className="absolute inset-x-0 bottom-full z-20 flex flex-col-reverse border border-b-0 border-slate-700 bg-slate-900 shadow-2xl shadow-black/60 md:bottom-auto md:top-full md:flex-col md:border-b md:border-t-0"
+            className="absolute inset-x-0 bottom-full z-20 mb-1.5 flex flex-col-reverse overflow-hidden rounded-xl border-2 border-slate-600 bg-slate-900 shadow-2xl shadow-black/70 md:bottom-auto md:top-full md:mb-0 md:mt-1.5 md:flex-col"
           >
             {results.map((option, i) => (
               <li
@@ -143,7 +143,7 @@ export function PlayerGuessInput<T extends GuessOption>({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(option)}
                 onMouseEnter={() => setActive(i)}
-                className={cn("flex cursor-pointer items-center gap-3 border-t border-slate-800 px-3 py-2.5", i === active && "bg-slate-800")}
+                className={cn("flex cursor-pointer items-center gap-3 border-t border-white/5 px-3 py-2.5 first:border-t-0", i === active && "bg-gradient-to-r from-amber-500/25 to-transparent")}
               >
                 {marks && <TeamMark teamId={option.teamId} />}
                 <span className="min-w-0 flex-1 truncate text-base text-white">{option.name}</span>
@@ -153,7 +153,7 @@ export function PlayerGuessInput<T extends GuessOption>({
           </ul>
         )}
       </div>
-      <p aria-live="polite" className={cn("mt-1.5 min-h-[1lh] text-sm", notice ? "text-amber-300" : "text-slate-500")}>
+      <p aria-live="polite" className={cn("mt-1.5 min-h-[1lh] text-sm", notice ? "text-amber-300" : "text-slate-400")}>
         {notice ?? (none ? nothing : hint)}
       </p>
     </div>

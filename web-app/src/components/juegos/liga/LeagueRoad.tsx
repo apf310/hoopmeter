@@ -5,7 +5,8 @@ import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Lock, Trophy, X } from "lucide-react";
 import { formatPoints, LIGAS, ligaOf, SHOTS } from "@/lib/reto";
 import { cn } from "@/lib/utils";
-import { BallIcon, LigaArt } from "./LigaArt";
+import { arcadePanel, toneStyle } from "../arcade/ui";
+import { BallIcon, LigaArt, LigaShield } from "./LigaArt";
 
 /**
  * El camino de las ligas (Tarea 8.13), al tocar la barra: las 8 en una tira que se desliza de lado, empezando en la tuya.
@@ -66,12 +67,12 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
         if (event.key === "ArrowRight") go(visible + 1);
         if (event.key === "ArrowLeft") go(visible - 1);
       }}
-      className="fixed inset-0 m-0 mt-auto max-h-[94dvh] w-full max-w-none overflow-y-auto overscroll-contain border-0 border-t border-slate-700 bg-slate-950 p-0 text-slate-100 backdrop:bg-slate-950/80 backdrop:backdrop-blur-sm md:m-auto md:max-h-[90dvh] md:max-w-3xl md:border"
+      className="fixed inset-0 m-0 mt-auto max-h-[94dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl border-0 border-t-2 border-slate-600 arcade-screen p-0 text-slate-100 md:rounded-3xl backdrop:bg-slate-950/80 backdrop:backdrop-blur-sm md:m-auto md:max-h-[90dvh] md:max-w-3xl md:border"
     >
-      <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-3 md:px-6">
+      <header className="flex items-center gap-3 px-4 pb-1 pt-4 md:px-6">
         <div className="min-w-0 flex-1">
           <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-orange-400">El Reto · temporada</p>
-          <h2 id="ligas-titulo" className="font-display text-3xl font-extrabold uppercase leading-none text-white">
+          <h2 id="ligas-titulo" className="arcade-title font-display text-4xl font-extrabold uppercase leading-none text-white">
             Las ligas
           </h2>
         </div>
@@ -96,16 +97,17 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
                 data-index={i}
                 aria-current={here ? "step" : undefined}
                 className={cn(
-                  "relative flex w-[78%] shrink-0 snap-center flex-col items-center gap-1 overflow-hidden border px-4 pb-4 pt-2 text-center md:w-[40%]",
-                  here ? "border-transparent" : "border-slate-800"
+                  arcadePanel({ tone: reached ? "custom" : "slate" }),
+                  "flex w-[78%] shrink-0 snap-center flex-col items-center gap-1 px-4 pb-4 pt-2 text-center md:w-[40%]",
+                  here && "outline-3 outline-offset-2 outline-white/80"
                 )}
-                style={here ? { background: `linear-gradient(180deg, ${liga.color}26, transparent 70%)`, boxShadow: `inset 0 0 0 2px ${liga.color}` } : undefined}
+                style={reached ? toneStyle(liga.color) : undefined}
               >
                 <span className="self-start font-display text-xs font-bold uppercase tracking-[0.2em] text-slate-500">
                   {i + 1} / {LIGAS.length}
                 </span>
                 <LigaArt id={liga.id} size={220} dim={!reached} className="w-full max-w-56 drop-shadow-[0_14px_22px_rgb(0_0_0/0.55)]" />
-                <h3 className="flex items-center gap-1.5 font-display text-4xl font-extrabold uppercase leading-none" style={{ color: reached ? liga.color : "#64748b" }}>
+                <h3 className="arcade-title flex items-center gap-1.5 font-display text-4xl font-extrabold uppercase leading-none" style={{ color: reached ? liga.color : "#64748b" }}>
                   {liga.name}
                   {liga.lock && <Lock aria-label="con candado" className="size-5 text-slate-300" strokeWidth={2.5} />}
                 </h3>
@@ -158,20 +160,38 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
         </button>
       </div>
 
-      {/* Dónde estás en el camino */}
-      <ol aria-hidden className="flex justify-center gap-1.5 pb-3">
-        {LIGAS.map((liga, i) => (
-          <li key={liga.id} className={cn("h-1.5 rounded-full transition-all", i === visible ? "w-6" : "w-1.5", i <= current ? "" : "bg-slate-700")} style={i <= current ? { background: liga.color } : undefined} />
-        ))}
-      </ol>
+      {/* El camino: los 8 escudos unidos por una barra encendida hasta tu liga; al tocar uno, se va a él */}
+      <div className="relative mx-4 mb-4 md:mx-6">
+        <div className="arcade-well absolute inset-x-4 top-1/2 h-3 -translate-y-1/2 overflow-hidden rounded-full">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-400 to-amber-200 shadow-[0_0_10px_rgb(251_191_36/0.7)]"
+            style={{ width: `${(current / (LIGAS.length - 1)) * 100}%` }}
+          />
+        </div>
+        <ol className="relative flex justify-between">
+          {LIGAS.map((liga, i) => (
+            <li key={liga.id}>
+              <button
+                type="button"
+                onClick={() => go(i)}
+                aria-label={`Ver ${liga.name}`}
+                aria-current={i === visible ? "true" : undefined}
+                className={cn("block rounded-md outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-white", i === visible && "scale-125")}
+              >
+                <LigaShield liga={liga} art={false} dim={i > current} className="size-8 md:size-9" />
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
 
       <Link
         href="/juegos/ranking"
-        className="flex min-h-15 items-center gap-3 border-y border-slate-800 bg-gradient-to-r from-amber-400/10 to-transparent px-4 py-3 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-6"
+        className={cn(arcadePanel({ tone: "gold", shape: "tight" }), "mx-4 flex min-h-15 items-center gap-3 px-4 py-3 outline-none transition-[filter] hover:brightness-115 focus-visible:ring-4 focus-visible:ring-white/60 md:mx-6")}
       >
         <Trophy aria-hidden className="size-6 shrink-0 text-amber-300" />
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-xl font-extrabold uppercase leading-tight text-white">Ranking general</span>
+          <span className="arcade-text block font-display text-xl font-extrabold uppercase leading-tight text-white">Ranking general</span>
           <span className="block text-sm text-slate-300">Todo Hoopmeter por puntos del Reto, esta temporada</span>
         </span>
         <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500" />

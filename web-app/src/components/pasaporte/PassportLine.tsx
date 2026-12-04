@@ -8,6 +8,7 @@ import { gameDayOf } from "@/lib/game-day";
 import { useChallengeClock } from "@/lib/games-store";
 import { seasonOfDay, seenIn } from "@/lib/pasaporte";
 import { usePassport } from "@/lib/pasaporte-store";
+import { arcadePanel } from "@/components/juegos/arcade/ui";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,14 +29,14 @@ export function PassportLine() {
   return (
     <Link
       href="/juegos/pasaporte"
-      className="flex min-h-14 items-center gap-3 border-b border-slate-800 px-4 py-2.5 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
+      className={cn(arcadePanel({ tone: "gold", shape: "tight" }), "flex min-h-16 items-center gap-3 px-3 py-2.5 outline-none transition-[filter] hover:brightness-115 focus-visible:ring-4 focus-visible:ring-white/60 md:px-4")}
     >
-      <BadgeMedal id="pasaporte-completo" earned className="size-9" />
+      <BadgeMedal id="pasaporte-completo" earned className="size-11 drop-shadow-[0_0_8px_rgb(250_204_21/0.45)]" />
       <span className="min-w-0 flex-1">
-        <strong className="block font-display text-base font-bold uppercase tracking-wide text-white">Pasaporte</strong>
-        <span className={cn("block truncate text-sm", line ? "text-slate-400" : "text-transparent")}>{line ?? "·"}</span>
+        <strong className="arcade-text block font-display text-xl font-extrabold uppercase leading-tight tracking-wide text-white">Pasaporte</strong>
+        <span className={cn("block truncate text-sm", line ? "text-slate-300" : "text-transparent")}>{line ?? "·"}</span>
       </span>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-slate-500" />
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-white/60" strokeWidth={3} />
     </Link>
   );
 }
