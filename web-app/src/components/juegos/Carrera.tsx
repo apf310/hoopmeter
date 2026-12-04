@@ -31,6 +31,7 @@ import { api, ApiError, attemptText, errorText, postMove } from "./game-api";
 import { PlayerGuessInput, teamText, TeamMark } from "./PlayerGuessInput";
 import { ShareDayButton } from "./ShareDayButton";
 import { useGameBack } from "./liga/LeagueGate";
+import { arcadeButton } from "./arcade/ui";
 
 const API = "/api/juegos/carrera";
 const GAME_ID = "carrera";
@@ -160,16 +161,16 @@ export function Carrera() {
 
   return (
     <>
-      <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="flex items-end justify-between gap-3 px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <div className="min-w-0">
           <Link
             href={back.href}
-            className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+            className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
           >
-            <ArrowLeft aria-hidden className="size-3.5" />
+            <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
             {back.label} · {challengeTitle(day)}
           </Link>
-          <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">Carrera oculta</h1>
+          <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">Carrera oculta</h1>
         </div>
         {progress && shareDay && shareResults.length > 0 && (
           <ShareDayButton day={shareDay} results={shareResults} streakDays={streakOf(playedDays(progress), shareDay).days} />
@@ -210,7 +211,7 @@ export function Carrera() {
               <button
                 type="button"
                 onClick={retry}
-                className="mt-3 inline-flex h-11.5 items-center bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+                className={cn(arcadeButton({ tone: "slate", size: "md" }), "mt-3")}
               >
                 Reintentar
               </button>
@@ -248,7 +249,7 @@ function StatusStrip({ view, done, known }: { view: RunView | null; done: Challe
   const finished = view?.finished ?? done !== null;
   const points = view?.withTeams ? POINTS_WITH_TEAMS : POINTS_BY_GUESS;
   return (
-    <div className="flex min-h-11 items-center gap-3 border-b border-slate-800 px-4 py-2 md:px-8">
+    <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex min-h-11 items-center gap-3 px-4 py-2 md:px-5">
       {/* Los 6 intentos: verde el acierto (ámbar si fue con equipos), gris los fallados */}
       <ol className="flex gap-1" aria-label={`${used} de ${MAX_GUESSES} intentos`}>
         {Array.from({ length: MAX_GUESSES }, (_, i) => {
@@ -307,7 +308,7 @@ function CareerTable({ seasons, current, teams }: { seasons: PublicSeason[] | nu
   const first = seasons?.[0];
   return (
     <>
-      <div className="flex items-baseline justify-between gap-3 border-b border-slate-800 px-4 pb-2.5 pt-4 md:px-8 md:pt-6">
+      <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex items-baseline justify-between gap-3 px-4 pb-2.5 pt-4 md:px-5 md:pt-6">
         <h2 id="su-carrera" className="font-display text-xl font-extrabold uppercase leading-none text-white md:text-2xl">
           Su carrera
         </h2>
@@ -352,7 +353,7 @@ function CareerTable({ seasons, current, teams }: { seasons: PublicSeason[] | nu
             {timeline.map((entry) => {
               if (entry.kind === "gap") {
                 return (
-                  <tr key={`gap-${entry.from}`} className="border-b border-slate-800/70 bg-slate-900/50">
+                  <tr key={`gap-${entry.from}`} className="border-b border-white/5 bg-slate-900/50">
                     <td colSpan={7} className="px-4 py-1.5 text-left text-slate-400 md:px-8">
                       {entry.from === entry.to ? entry.from : `${entry.from} a ${entry.to}`} · No jugó
                     </td>
@@ -362,7 +363,7 @@ function CareerTable({ seasons, current, teams }: { seasons: PublicSeason[] | nu
               const s = seasons[entry.index];
               const isOngoing = current !== null && entry.index === seasons.length - 1 && s.season === current;
               return (
-                <tr key={s.season} className="border-b border-slate-800/70 last:border-0">
+                <tr key={s.season} className="border-b border-white/5 last:border-0">
                   <th scope="row" className={cn(td, "text-left font-normal text-slate-300")}>
                     {s.season}
                     {isOngoing && <span className="block font-display text-[0.65rem] font-bold uppercase leading-none tracking-wider text-orange-400">en curso</span>}
@@ -555,7 +556,7 @@ function Guesses({ guesses, pending }: { guesses: GuessRow[]; pending: CareerSus
 
 function GuessShell({ n, suspect, hit, children }: { n: number; suspect: CareerSuspect; hit?: boolean; children: ReactNode }) {
   return (
-    <li className="flex items-center gap-2 border-b border-slate-800/70 px-4 py-2 last:border-0 md:px-8 animate-in fade-in duration-300 motion-reduce:animate-none">
+    <li className="flex items-center gap-2 border-b border-white/5 px-4 py-2 last:border-0 md:px-8 animate-in fade-in duration-300 motion-reduce:animate-none">
       <span
         className={cn(
           "flex size-6 shrink-0 items-center justify-center font-display text-sm font-bold tabular-nums",
@@ -638,13 +639,13 @@ function Reveal({
         </p>
         <Link
           href={playerPath(answer.id, answer.name)}
-          className="inline-flex h-11.5 items-center gap-1 bg-slate-900 pl-4 pr-3 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none transition-colors hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+          className={cn(arcadeButton({ tone: "slate", size: "md" }))}
         >
           Su ficha <ChevronRight aria-hidden className="size-5" />
         </Link>
         <Link
           href={back.href}
-          className="inline-flex h-11.5 items-center bg-orange-500 px-4 font-display text-lg font-bold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }))}
         >
           {back.done}
         </Link>

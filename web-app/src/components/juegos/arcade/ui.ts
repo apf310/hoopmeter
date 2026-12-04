@@ -6,7 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority";
  * entera que es un enlace).
  */
 export const arcadeButton = cva(
-  "arcade-btn arcade-text inline-flex shrink-0 select-none items-center justify-center gap-1.5 rounded-xl border-2 font-display font-extrabold uppercase leading-none tracking-wide text-white outline-none focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white/80 disabled:cursor-not-allowed disabled:opacity-55 disabled:saturate-50 [&_svg]:shrink-0 [&_svg]:drop-shadow-[0_2px_0_rgb(2_6_23/0.6)]",
+  "arcade-btn arcade-text inline-flex shrink-0 select-none items-center justify-center gap-1.5 rounded-xl border-2 font-display font-extrabold uppercase leading-none tracking-wide text-white outline-none focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-white/80 disabled:cursor-not-allowed [&_svg]:shrink-0 [&_svg]:drop-shadow-[0_2px_0_rgb(2_6_23/0.6)]",
   {
     variants: {
       tone: {
@@ -23,8 +23,10 @@ export const arcadeButton = cva(
         icon: "size-11.5 md:size-11 [&_svg]:size-5",
       },
       follow: { true: "arcade-btn-follow", false: "" },
+      /** Apagado al estar desactivado (false: lo pinta quien lo usa, p. ej. la respuesta elegida mientras se comprueba). */
+      dim: { true: "disabled:opacity-55 disabled:saturate-50", false: "" },
     },
-    defaultVariants: { tone: "gold", size: "md", follow: false },
+    defaultVariants: { tone: "gold", size: "md", follow: false, dim: true },
   }
 );
 

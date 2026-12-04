@@ -32,6 +32,7 @@ import { splitName } from "@/lib/player-card";
 import { cn } from "@/lib/utils";
 import { ShareDayButton } from "./ShareDayButton";
 import { useGameBack } from "./liga/LeagueGate";
+import { arcadeButton } from "./arcade/ui";
 
 const API = "/api/juegos/mas-o-menos";
 const GAME_ID = "mas-o-menos";
@@ -310,16 +311,16 @@ export function MasOMenos() {
 
   return (
     <>
-      <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="flex items-end justify-between gap-3 px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <div className="min-w-0">
           <Link
             href={back.href}
-            className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+            className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
           >
-            <ArrowLeft aria-hidden className="size-3.5" />
+            <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
             {back.label} · {challengeTitle(clock?.day ?? null)}
           </Link>
-          <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">¿Más o menos?</h1>
+          <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">¿Más o menos?</h1>
         </div>
         {screen.kind === "day-done" && progress && (
           <ShareDayButton day={screen.day} results={resultsOfDay(progress, screen.day)} streakDays={streakOf(playedDays(progress), screen.day).days} />
@@ -382,7 +383,7 @@ function Intro({
         </div>
       </section>
 
-      <section aria-labelledby="reto-de-hoy" className="border-b border-slate-800 bg-gradient-to-r from-orange-500/12 to-transparent px-4 py-4 md:px-8 md:py-6">
+      <section aria-labelledby="reto-de-hoy" className="arcade-panel arcade-panel-gold mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5 md:py-6">
         <h2 id="reto-de-hoy" className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">
           Reto de tus ligas · hasta {DAILY_QUESTIONS * POINTS_PER_HIT} puntos
         </h2>
@@ -408,7 +409,7 @@ function Intro({
                 type="button"
                 onClick={onDay}
                 disabled={loading !== null}
-                className="inline-flex h-14 w-full items-center justify-center gap-2 bg-orange-500 px-8 font-display text-2xl font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 disabled:opacity-70 sm:w-auto"
+                className={cn(arcadeButton({ tone: "gold", size: "lg" }), "w-full justify-center sm:w-auto")}
               >
                 <Timer aria-hidden className="size-6" />
                 {loading === "dia" ? "Preparando…" : "Empezar el reto"}
@@ -423,7 +424,7 @@ function Intro({
         </div>
       </section>
 
-      <section aria-labelledby="modo-infinito" className="flex items-center gap-3 border-b border-slate-800 px-4 py-4 md:gap-5 md:px-8 md:py-5">
+      <section aria-labelledby="modo-infinito" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex items-center gap-3 px-4 py-4 md:gap-5 md:px-5 md:py-5">
         <span aria-hidden className="flex size-12 shrink-0 items-center justify-center bg-slate-900 text-orange-400 ring-1 ring-inset ring-slate-800 md:size-14">
           <InfinityIcon className="size-7" />
         </span>
@@ -446,7 +447,7 @@ function Intro({
           type="button"
           onClick={onEndless}
           disabled={loading !== null}
-          className="shrink-0 bg-slate-900 px-4 py-2.5 font-display text-base font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none transition-colors hover:bg-orange-500 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-orange-400 disabled:opacity-70"
+          className={cn(arcadeButton({ tone: "slate", size: "md" }), "shrink-0")}
         >
           {loading === "infinito" ? "…" : "Jugar"}
         </button>
@@ -498,7 +499,7 @@ function Duel({ play, remaining, best, onAnswer, onExit }: { play: Play; remaini
     // Ocupa la pantalla entera (en el móvil, entre la cabecera y la barra de pestañas): sin hueco debajo ni scroll
     <section aria-label="Pregunta" className="flex min-h-[calc(100svh-52px-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col md:min-h-svh">
       {/* Marcador: pregunta, aciertos y reloj (en el infinito, racha y récord) */}
-      <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-2.5 md:px-8">
+      <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex items-center gap-3 px-4 py-2.5 md:px-5">
         <button
           type="button"
           onClick={onExit}
@@ -687,6 +688,9 @@ function useCountUp(target: number, animate: boolean): number {
   return animate ? value : target;
 }
 
+/** El botón de cada respuesta: azul sin elegir, dorado mientras se comprueba, verde si acierta y rojo si falla. */
+const ANSWER_TONE = { idle: "royal", pending: "gold", hit: "emerald", miss: "ruby", right: "emerald" } as const;
+
 function AnswerButton({ choice, play, onAnswer }: { choice: Choice; play: Play; onAnswer: (c: Choice) => void }) {
   const { reveal, pending } = play;
   const chosen = pending === choice;
@@ -699,13 +703,11 @@ function AnswerButton({ choice, play, onAnswer }: { choice: Choice; play: Play; 
       disabled={pending !== undefined}
       aria-keyshortcuts={choice === "mas" ? "ArrowUp" : "ArrowDown"}
       className={cn(
-        "flex h-15 items-center justify-center gap-1.5 font-display text-2xl font-extrabold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-orange-400 md:h-18 md:text-3xl",
-        state === "idle" && "bg-slate-900 text-white ring-1 ring-inset ring-slate-600 enabled:hover:bg-orange-500 enabled:hover:text-slate-950 enabled:active:bg-orange-600",
+        arcadeButton({ tone: ANSWER_TONE[state], size: "lg", dim: false }),
+        "md:h-18 md:text-4xl",
         state === "idle" && pending !== undefined && "opacity-40",
-        state === "pending" && "animate-pulse bg-orange-500 text-slate-950",
-        state === "hit" && "bg-emerald-500 text-slate-950",
-        state === "miss" && "bg-red-500 text-white",
-        state === "right" && "bg-slate-900 text-emerald-300 ring-2 ring-inset ring-emerald-500"
+        state === "pending" && "animate-pulse",
+        state === "right" && "opacity-75"
       )}
     >
       <Icon aria-hidden className="size-7" strokeWidth={3} />
@@ -721,7 +723,7 @@ function DayDone({ summary, log, onEndless, nextIn }: { summary: RunSummary; log
   const back = useGameBack();
   return (
     <>
-      <section aria-label="Tu resultado" className="border-b border-slate-800 bg-gradient-to-r from-orange-500/12 to-transparent px-4 py-4 md:px-8 md:py-6">
+      <section aria-label="Tu resultado" className="arcade-panel arcade-panel-gold mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5 md:py-6">
         <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">Reto de tus ligas · hecho</p>
         <p className="mt-1 font-display uppercase text-white">
           <span className="text-7xl font-extrabold leading-none tabular-nums md:text-8xl">{summary.points}</span>
@@ -739,17 +741,17 @@ function DayDone({ summary, log, onEndless, nextIn }: { summary: RunSummary; log
       <div className="-mt-px border-b border-slate-800">
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 px-4 py-3 md:px-8">
+      <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex flex-wrap gap-2 px-4 py-3 md:px-5">
         <button
           type="button"
           onClick={onEndless}
-          className="inline-flex h-11.5 items-center gap-2 bg-orange-500 px-4 font-display text-lg font-bold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }))}
         >
           <InfinityIcon aria-hidden className="size-5" /> Modo infinito
         </button>
         <Link
           href={back.href}
-          className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none transition-colors hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+          className={cn(arcadeButton({ tone: "slate", size: "md" }))}
         >
           {back.done}
         </Link>
@@ -772,7 +774,7 @@ function Review({ log }: { log: Logged[] }) {
       </summary>
       <ol className="border-t border-slate-800">
         {log.map(({ question: q, reveal }, i) => (
-          <li key={i} className="flex items-center gap-3 border-b border-slate-800/70 px-4 py-2 last:border-0 md:px-8">
+          <li key={i} className="flex items-center gap-3 border-b border-white/5 px-4 py-2 last:border-0 md:px-8">
             <span
               aria-label={reveal.hit ? "Acierto" : "Fallo"}
               className={cn("flex size-7 shrink-0 items-center justify-center font-display text-sm font-bold tabular-nums", reveal.hit ? "bg-emerald-500 text-slate-950" : "bg-red-500 text-white")}
@@ -809,7 +811,7 @@ function EndlessDone({
   const { streak, best, record, last } = result;
   return (
     <>
-      <section aria-label="Tu racha" className="border-b border-slate-800 bg-gradient-to-r from-orange-500/12 to-transparent px-4 py-4 md:px-8 md:py-6">
+      <section aria-label="Tu racha" className="arcade-panel arcade-panel-gold mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5 md:py-6">
         <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-orange-400">
           Modo infinito · {record && streak > 0 ? "¡nuevo récord!" : `récord ${best}`}
         </p>
@@ -825,11 +827,11 @@ function EndlessDone({
           </p>
         )}
       </section>
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 px-4 py-3 md:px-8">
+      <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex flex-wrap gap-2 px-4 py-3 md:px-5">
         <button
           type="button"
           onClick={onAgain}
-          className="inline-flex h-11.5 items-center gap-2 bg-orange-500 px-4 font-display text-lg font-bold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }))}
         >
           <RotateCcw aria-hidden className="size-5" /> Otra vez
         </button>
@@ -837,14 +839,14 @@ function EndlessDone({
           <button
             type="button"
             onClick={onDay}
-            className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-orange-500 outline-none transition-colors hover:bg-orange-500 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+            className={cn(arcadeButton({ tone: "royal", size: "md" }))}
           >
             <Timer aria-hidden className="size-5" /> Reto de tus ligas
           </button>
         )}
         <Link
           href={back.href}
-          className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none transition-colors hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+          className={cn(arcadeButton({ tone: "slate", size: "md" }))}
         >
           {back.done}
         </Link>

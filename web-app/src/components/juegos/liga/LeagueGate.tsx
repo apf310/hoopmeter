@@ -8,6 +8,8 @@ import { useAccount } from "@/lib/account-store";
 import { LEAGUE_GAMES, type LeagueGame } from "@/lib/liga-retos";
 import { leaguePath, parseLeagueCode, type MyLeague } from "@/lib/ranking";
 import { cachedLeagues, loadMyLeagues } from "@/lib/ranking-client";
+import { cn } from "@/lib/utils";
+import { arcadeButton } from "../arcade/ui";
 
 type Back = { href: string; label: string; done: string };
 
@@ -65,17 +67,17 @@ function NotToday({ game, league, back }: { game: LeagueGame; league: MyLeague; 
   const [rapido, noche] = league.slots ? [LEAGUE_GAMES[league.slots.rapido].name, LEAGUE_GAMES[league.slots.noche].name] : ["", ""];
   return (
     <>
-      <header className="border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <Link
           href={back.href}
-          className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+          className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
           {back.label}
         </Link>
-        <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">{LEAGUE_GAMES[game].name}</h1>
+        <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">{LEAGUE_GAMES[game].name}</h1>
       </header>
-      <section className="border-b border-slate-800 px-4 py-6 md:px-8">
+      <section className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 md:px-5">
         <p className="flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-white">
           <Users aria-hidden className="size-5 text-orange-400" />
           Hoy no toca en esta liga
@@ -85,7 +87,7 @@ function NotToday({ game, league, back }: { game: LeagueGame; league: MyLeague; 
         </p>
         <Link
           href={back.href}
-          className="mt-4 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-4")}
         >
           Ir a la liga
         </Link>
@@ -97,17 +99,17 @@ function NotToday({ game, league, back }: { game: LeagueGame; league: MyLeague; 
 function NotInLeague({ game }: { game: LeagueGame }) {
   return (
     <>
-      <header className="border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <Link
           href="/juegos"
-          className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+          className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
           Juegos
         </Link>
-        <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">{LEAGUE_GAMES[game].name}</h1>
+        <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">{LEAGUE_GAMES[game].name}</h1>
       </header>
-      <section className="border-b border-slate-800 px-4 py-6 md:px-8">
+      <section className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 md:px-5">
         <p className="flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-white">
           <Users aria-hidden className="size-5 text-orange-400" />
           Se juega en tus ligas
@@ -118,7 +120,7 @@ function NotInLeague({ game }: { game: LeagueGame }) {
         </p>
         <Link
           href="/juegos"
-          className="mt-4 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-4")}
         >
           Ir a Juegos
         </Link>

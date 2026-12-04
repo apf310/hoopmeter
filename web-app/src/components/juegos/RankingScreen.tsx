@@ -11,6 +11,7 @@ import { cachedLeagues, createLeague, joinLeague, loadMyLeagues, RankingError } 
 import { cn } from "@/lib/utils";
 import { BoardView, hasSession, RankingRules, useBoard } from "./RankingBoard";
 import { ProfileSheet } from "./ProfileSheet";
+import { arcadeButton } from "./arcade/ui";
 
 type View = "general" | "ligas";
 
@@ -22,15 +23,15 @@ type View = "general" | "ligas";
 export function RankingScreen() {
   return (
     <>
-      <header className="border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <Link
           href="/juegos"
-          className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+          className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
           Juegos
         </Link>
-        <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">Ranking</h1>
+        <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">Ranking</h1>
       </header>
       {/* La vista y el periodo van en la dirección (?ver=ligas&periodo=semana): se leen al hidratar */}
       <Suspense fallback={<Tabs view="general" onChange={() => {}} />}>
@@ -70,7 +71,7 @@ function RankingBody() {
 
 function Tabs({ view, onChange }: { view: View; onChange: (view: View) => void }) {
   return (
-    <div role="tablist" aria-label="Ranking" className="grid grid-cols-2 border-b border-slate-800">
+    <div role="tablist" aria-label="Ranking" className="arcade-well mx-3 grid grid-cols-2 gap-1 rounded-xl p-1 md:mx-6">
       {(
         [
           ["general", "General"],
@@ -84,8 +85,8 @@ function Tabs({ view, onChange }: { view: View; onChange: (view: View) => void }
           aria-selected={view === id}
           onClick={() => onChange(id)}
           className={cn(
-            "h-12 font-display text-lg font-extrabold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:text-xl",
-            view === id ? "bg-slate-900 text-white shadow-[inset_0_-3px_0_#f97316]" : "text-slate-400 hover:bg-slate-900/60 hover:text-white"
+            "h-11 rounded-lg font-display text-lg font-extrabold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:text-xl",
+            view === id ? "arcade-text bg-gradient-to-b from-blue-400 to-blue-700 text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.35),0_2px_0_rgb(0_0_0/0.5)]" : "text-slate-400 hover:bg-white/5 hover:text-white"
           )}
         >
           {label}
@@ -118,7 +119,7 @@ function Leagues() {
   if (account.status === "unknown") return <LeaguesSkeleton />;
   if (!signedIn || account.status === "needs-alias") {
     return (
-      <section aria-label="Mis ligas" className="border-b border-slate-800 px-4 py-6 md:px-8">
+      <section aria-label="Mis ligas" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 md:px-5">
         <h2 className="font-display text-2xl font-extrabold uppercase text-white">Compite con tus amigos</h2>
         <p className="mt-1 max-w-xl text-slate-300">
           Crea una liga, pasa el enlace por WhatsApp y a ver quién sabe más de la NBA. Los puntos son los mismos en todas partes: juegas una
@@ -126,7 +127,7 @@ function Leagues() {
         </p>
         <Link
           href={`/cuenta?volver=${encodeURIComponent("/juegos/ranking?ver=ligas")}`}
-          className="mt-4 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-4")}
         >
           {account.status === "needs-alias" ? "Elegir alias" : "Entrar para crear una liga"}
         </Link>
@@ -140,7 +141,7 @@ function LeaguesSkeleton() {
   return (
     <div aria-hidden>
       {Array.from({ length: 2 }, (_, i) => (
-        <div key={i} className="flex h-18 items-center gap-3 border-b border-slate-800 px-4 md:px-8">
+        <div key={i} className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex h-18 items-center gap-3 px-4 md:px-5">
           <span className="h-5 flex-1 animate-pulse bg-slate-900" />
         </div>
       ))}
@@ -179,7 +180,7 @@ function MyLeagues() {
       {list === null && !failure ? (
         <LeaguesSkeleton />
       ) : failure && list === null ? (
-        <div className="border-b border-slate-800 px-4 py-5 md:px-8">
+        <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-5 md:px-5">
           <p className="text-sm text-red-300">{failure}</p>
           <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 font-display text-base font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300">
             Volver a intentarlo
@@ -207,7 +208,7 @@ function MyLeagues() {
           })}
         </ul>
       ) : (
-        <p className="border-b border-slate-800 px-4 py-5 text-slate-300 md:px-8">
+        <p className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-5 text-slate-300 md:px-5">
           Aún no estás en ninguna liga. Crea una y pasa el enlace, o entra en la de tus amigos con su código.
         </p>
       )}
@@ -218,9 +219,8 @@ function MyLeagues() {
 }
 
 const inputClass =
-  "h-11.5 min-w-0 flex-1 border border-slate-700 bg-slate-900 px-3 text-base text-white placeholder:text-slate-500 outline-none focus-visible:border-orange-500 focus-visible:ring-1 focus-visible:ring-orange-500 md:h-11";
-const buttonClass =
-  "inline-flex h-11.5 shrink-0 items-center gap-1.5 bg-orange-500 px-4 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 disabled:opacity-60 md:h-11";
+  "arcade-well h-12 min-w-0 flex-1 rounded-xl border-2 border-slate-950 px-3 text-base text-white placeholder:text-slate-500 outline-none transition-colors focus-visible:border-amber-400";
+const buttonClass = arcadeButton({ tone: "gold", size: "md" });
 
 function CreateLeague({ onCreated }: { onCreated: (code: string) => void }) {
   const [name, setName] = useState("");
@@ -243,7 +243,7 @@ function CreateLeague({ onCreated }: { onCreated: (code: string) => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="border-b border-slate-800 px-4 py-4 md:px-8">
+    <form onSubmit={submit} className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
       <label htmlFor="league-name" className="flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-white">
         <Plus aria-hidden className="size-4.5 text-orange-400" />
         Crear una liga
@@ -291,7 +291,7 @@ function JoinByCode({ onJoined }: { onJoined: (code: string) => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="border-b border-slate-800 px-4 py-4 md:px-8">
+    <form onSubmit={submit} className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
       <label htmlFor="league-code" className="flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-white">
         <Ticket aria-hidden className="size-4.5 text-orange-400" />
         Tengo un código

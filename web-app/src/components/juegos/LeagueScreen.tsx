@@ -16,6 +16,7 @@ import { hasSession, PorraNote, useBoard } from "./RankingBoard";
 import { ProfileSheet } from "./ProfileSheet";
 import { PrizeGlyph } from "./PrizeGlyph";
 import { PIECES } from "@/lib/prizes";
+import { arcadeButton } from "./arcade/ui";
 
 // El código va detrás de "#" (`leaguePath`): el navegador nunca lo manda al servidor
 const subscribeHash = (listener: () => void) => {
@@ -66,16 +67,16 @@ export function LeagueScreen() {
 
 function LeagueHeader({ name, kicker, children }: { name: string | null; kicker: string; children?: React.ReactNode }) {
   return (
-    <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+    <header className="flex items-end justify-between gap-3 px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
       <div className="min-w-0">
         <Link
           href="/juegos"
-          className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+          className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
           {kicker}
         </Link>
-        <h1 className="truncate font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">
+        <h1 className="truncate arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">
           {name ?? <span className="inline-block h-[1em] w-48 animate-pulse bg-slate-900 align-middle" />}
         </h1>
       </div>
@@ -85,7 +86,7 @@ function LeagueHeader({ name, kicker, children }: { name: string | null; kicker:
 }
 
 function Message({ children }: { children: React.ReactNode }) {
-  return <p className="border-b border-slate-800 px-4 py-6 text-slate-300 md:px-8">{children}</p>;
+  return <p className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 text-slate-300 md:px-5">{children}</p>;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -122,7 +123,7 @@ function Invitation({ code, needsAlias }: { code: string; needsAlias: boolean })
   return (
     <>
       <LeagueHeader name={info?.name ?? null} kicker={info ? `Liga privada · ${people(info.members)}` : "Liga privada"} />
-      <section className="border-b border-slate-800 px-4 py-6 md:px-8">
+      <section className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 md:px-5">
         <p className="flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-white">
           <Users aria-hidden className="size-5 text-orange-400" />
           Te han invitado
@@ -134,7 +135,7 @@ function Invitation({ code, needsAlias }: { code: string; needsAlias: boolean })
         <Link
           href={`/cuenta?volver=${encodeURIComponent("/juegos/liga")}`}
           onClick={() => rememberInvite(code)}
-          className="mt-4 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-4")}
         >
           {needsAlias ? "Elegir alias y entrar" : "Entrar para unirme"}
         </Link>
@@ -194,10 +195,10 @@ function MemberView({ code }: { code: string }) {
       </LeagueHeader>
       {league && !open && league.members < 2 && <InvitePrompt code={code} name={league.name} />}
       <TodaySlots board={state.board} code={code} />
-      <section aria-label="Clasificación de la liga">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 pb-2 pt-4 md:px-8">
-          <h2 className="font-display text-xs font-bold uppercase tracking-[0.25em] text-slate-400">Clasificación</h2>
-          <div role="tablist" aria-label="Periodo" className="inline-flex gap-0.5 bg-slate-900 p-0.5">
+      <section aria-label="Clasificación de la liga" className="arcade-panel arcade-panel-royal mx-3 mt-3 overflow-hidden rounded-2xl md:mx-6">
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 pb-2.5 pt-3 md:px-5">
+          <h2 className="arcade-text font-display text-lg font-extrabold uppercase tracking-[0.18em] text-white">Clasificación</h2>
+          <div role="tablist" aria-label="Periodo" className="arcade-well inline-flex gap-0.5 rounded-lg p-0.5">
             {periods.map((p) => (
               <button
                 key={p}
@@ -206,8 +207,8 @@ function MemberView({ code }: { code: string }) {
                 aria-selected={p === period}
                 onClick={() => setChosen(p)}
                 className={cn(
-                  "h-8 px-3 font-display text-sm font-bold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-orange-400",
-                  p === period ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"
+                  "h-8 rounded-md px-3 font-display text-sm font-extrabold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-orange-400",
+                  p === period ? "arcade-text bg-gradient-to-b from-blue-400 to-blue-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.35)]" : "text-slate-400 hover:text-white"
                 )}
               >
                 {p === "temporada" ? "Temporada" : p === "mes" ? "Mes" : "Semana"}
@@ -217,12 +218,12 @@ function MemberView({ code }: { code: string }) {
         </div>
         <PorraNote board={state.board} />
         {state.failure ? (
-          <div className="border-b border-slate-800 px-4 py-6 md:px-8">
+          <div className="px-4 py-6 md:px-5">
             <p className="text-sm text-red-300">{state.failure}</p>
             <button
               type="button"
               onClick={state.retry}
-              className="mt-3 inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+              className={cn(arcadeButton({ tone: "slate", size: "md" }), "mt-3")}
             >
               <RotateCcw aria-hidden className="size-4" />
               Volver a intentarlo
@@ -232,7 +233,7 @@ function MemberView({ code }: { code: string }) {
           <LeagueTable board={state.board} onAlias={setProfile} />
         )}
         {state.board && (
-          <p className="border-b border-slate-800 px-4 py-2.5 text-xs text-slate-400 md:px-8">
+          <p className="px-4 py-2.5 text-xs text-slate-400 md:px-6">
             {periodTitle({ period: state.board.period, from: state.board.from, to: state.board.to, last: state.board.last, best5: false })}
             {" · "}
             {state.board.hidden ? "✓ = retos hechos hoy. Sus puntos de hoy los ves cuando juegues tu rápido." : "✓ = retos hechos hoy."} Cuenta lo jugado desde el día en que entraste.
@@ -259,10 +260,10 @@ function TodaySlots({ board, code }: { board: Board | null; code: string }) {
       ]
     : [];
   return (
-    <section aria-labelledby="retos-de-hoy" className="border-b border-slate-800">
-      <h2 id="retos-de-hoy" className="flex items-baseline justify-between px-4 pb-1 pt-4 font-display text-xs font-bold uppercase tracking-[0.25em] text-slate-400 md:px-8">
+    <section aria-labelledby="retos-de-hoy" className="arcade-panel arcade-panel-gold mx-3 mt-3 overflow-hidden rounded-2xl md:mx-6">
+      <h2 id="retos-de-hoy" className="flex items-baseline justify-between border-b border-white/10 px-4 pb-2 pt-3 font-display text-sm font-extrabold uppercase tracking-[0.22em] text-amber-200 md:px-5">
         Hoy en la liga
-        <span className="font-sans text-[0.7rem] font-normal normal-case tracking-normal text-slate-500">cambian a las 7:00</span>
+        <span className="font-sans text-[0.7rem] font-normal normal-case tracking-normal text-slate-400">cambian a las 7:00</span>
       </h2>
       {slots ? (
         <ul>
@@ -270,14 +271,14 @@ function TodaySlots({ board, code }: { board: Board | null; code: string }) {
             const info = LEAGUE_GAMES[game];
             const night = !isRapido(game);
             return (
-              <li key={`${slot}-${game}`} className="border-t border-slate-800 first:border-t-0">
+              <li key={`${slot}-${game}`} className="border-t border-white/5 first:border-t-0">
                 <Link
                   href={leagueGamePath(game, code)}
-                  className="flex min-h-18 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-slate-900/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-8"
+                  className="group flex min-h-18 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:px-5"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block font-display text-[0.7rem] font-bold uppercase tracking-[0.2em] text-orange-400">{SLOT_LABEL[slot]} · hasta 10 puntos</span>
-                    <span className="block font-display text-2xl font-extrabold uppercase leading-tight text-white">{info.name}</span>
+                    <span className="arcade-text block font-display text-2xl font-extrabold uppercase leading-tight text-white">{info.name}</span>
                     <span className="block truncate text-sm text-slate-400">{info.short}</span>
                   </span>
                   {done ? (
@@ -286,7 +287,7 @@ function TodaySlots({ board, code }: { board: Board | null; code: string }) {
                       {points !== null ? `+${points}` : night ? (game === "porra" ? "Elegida" : "Fichado") : "Hecho"}
                     </span>
                   ) : (
-                    <span className="inline-flex h-10 shrink-0 items-center gap-1 bg-orange-500 px-4 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950">
+                    <span className={cn(arcadeButton({ tone: "gold", size: "sm", follow: true }), "shrink-0")}>
                       {night ? (game === "porra" ? "Elegir" : "Fichar") : "Jugar"}
                       <ChevronRight aria-hidden className="size-4.5" />
                     </span>
@@ -299,7 +300,7 @@ function TodaySlots({ board, code }: { board: Board | null; code: string }) {
       ) : (
         <div aria-hidden className="space-y-px">
           {[0, 1].map((i) => (
-            <div key={i} className="mx-4 my-2 h-14 animate-pulse bg-slate-900/60 md:mx-8" />
+            <div key={i} className="mx-4 my-2 h-14 animate-pulse rounded-xl bg-slate-900/60 md:mx-5" />
           ))}
         </div>
       )}
@@ -316,7 +317,7 @@ function LeagueTable({ board, onAlias }: { board: Board | null; onAlias: (alias:
     return (
       <ol aria-hidden>
         {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="flex h-12 items-center gap-3 border-b border-slate-800/70 px-4 md:px-8">
+          <li key={i} className="flex h-12 items-center gap-3 border-b border-white/5 px-4 md:px-8">
             <span className="h-4 w-6 animate-pulse bg-slate-900" />
             <span className="h-4 flex-1 animate-pulse bg-slate-900/70" />
             <span className="h-4 w-10 animate-pulse bg-slate-900" />
@@ -329,7 +330,7 @@ function LeagueTable({ board, onAlias }: { board: Board | null; onAlias: (alias:
     <ol aria-label="Clasificación">
       {boardLines(board.rows).map((line) =>
         "gap" in line ? (
-          <li key={`gap-${line.gap}`} aria-hidden className="h-8 border-b border-slate-800/70 text-center font-display text-lg leading-8 tracking-[0.4em] text-slate-600">
+          <li key={`gap-${line.gap}`} aria-hidden className="h-8 border-b border-white/5 text-center font-display text-lg leading-8 tracking-[0.4em] text-slate-600">
             ···
           </li>
         ) : (
@@ -344,7 +345,7 @@ function TableRow({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) =>
   const podium = row.rank <= 3 && row.points > 0 ? row.rank - 1 : -1;
   const today = row.today ?? 0;
   return (
-    <li className={cn("relative grid h-12 grid-cols-[3rem_minmax(0,1fr)_auto_3.5rem] items-center border-b border-slate-800/70 pr-4 md:grid-cols-[4rem_minmax(0,1fr)_auto_4rem] md:pr-8", row.me && "bg-orange-500/12")}>
+    <li className={cn("relative grid h-12 grid-cols-[3rem_minmax(0,1fr)_auto_3.5rem] items-center border-b border-white/5 pr-4 md:grid-cols-[4rem_minmax(0,1fr)_auto_4rem] md:pr-8", row.me && "bg-orange-500/12")}>
       {row.me && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-orange-500" />}
       <span className={cn("pl-4 font-display text-xl font-extrabold tabular-nums md:pl-8", podium >= 0 ? PODIUM[podium] : row.me ? "text-white" : "text-slate-400")}>{rankText(row.rank).replace(".º", "")}</span>
       <button type="button" onClick={() => onAlias(row.alias)} className="flex min-w-0 items-center gap-2 self-stretch text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400">
@@ -371,7 +372,7 @@ function TableRow({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) =>
 /** Cómo funciona una liga, en corto. */
 function LeagueRules({ open }: { open: boolean }) {
   return (
-    <section className="border-b border-slate-800 px-4 py-4 text-sm leading-relaxed text-slate-300 md:px-8">
+    <section className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 text-sm leading-relaxed text-slate-300 md:px-5">
       <h2 className="font-display text-lg font-bold uppercase tracking-wide text-white">Cómo va la liga</h2>
       <p className="mt-1">
         Cada día, 2 retos: uno rápido (¿Más o menos?, 3×3 o Carrera oculta) y uno de noche (la Porra o el Quinteto; sin NBA, otro
@@ -416,13 +417,13 @@ function JoinView({ code, onJoined }: { code: string; onJoined: () => void }) {
       {failure ? (
         <Message>{failure}</Message>
       ) : (
-        <section className="border-b border-slate-800 px-4 py-6 md:px-8">
+        <section className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 md:px-5">
           <p className="max-w-xl text-slate-300">Te han invitado a esta liga: 2 retos al día, de hasta 10 puntos cada uno, y una clasificación con quienes estén dentro.</p>
           <button
             type="button"
             onClick={join}
             disabled={busy || !details}
-            className="mt-4 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 disabled:opacity-60 md:h-11"
+            className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-4")}
           >
             {busy ? "Entrando…" : "Unirme a la liga"}
           </button>
@@ -487,9 +488,9 @@ function InviteButton({ code, name }: { code: string; name: string }) {
         onClick={share}
         aria-label="Invitar a la liga"
         title="Invitar a la liga"
-        className="inline-flex size-11.5 items-center justify-center border border-white/25 bg-slate-950/60 text-white outline-none transition-colors hover:border-orange-500 hover:bg-orange-500 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-orange-400 md:size-10"
+        className={arcadeButton({ tone: "royal", size: "icon" })}
       >
-        {status === "copied" ? <Check className="size-5 text-emerald-400" /> : <Share2 className="size-5" />}
+        {status === "copied" ? <Check strokeWidth={3} /> : <Share2 strokeWidth={2.5} />}
       </button>
     </span>
   );
@@ -501,14 +502,14 @@ function InvitePrompt({ code, name }: { code: string; name: string }) {
   const [native] = useState(() => typeof window !== "undefined" && isNativeApp());
   const whatsapp = `https://wa.me/?text=${encodeURIComponent(inviteText(name, `https://hoopmeter.com${leaguePath(code)}`))}`;
   return (
-    <section aria-label="Invitar" className="border-b border-slate-800 bg-gradient-to-r from-orange-500/15 to-transparent px-4 py-4 md:px-8">
+    <section aria-label="Invitar" className="arcade-panel arcade-panel-gold mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
       <p className="font-display text-lg font-bold uppercase tracking-wide text-white">Aún estás solo: invita a tus amigos</p>
       <p className="mt-0.5 text-sm text-slate-300">
         Solo entra quien tenga el enlace. Código: <span className="whitespace-nowrap font-mono tracking-wider text-white">{formatLeagueCode(code)}</span>
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {native ? (
-          <button type="button" onClick={share} className="inline-flex h-11.5 items-center gap-2 bg-orange-500 px-4 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 hover:bg-orange-400 md:h-11">
+          <button type="button" onClick={share} className={cn(arcadeButton({ tone: "gold", size: "md" }))}>
             <Share2 aria-hidden className="size-4.5" />
             Invitar
           </button>
@@ -526,7 +527,7 @@ function InvitePrompt({ code, name }: { code: string; name: string }) {
         <button
           type="button"
           onClick={copy}
-          className="inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+          className={cn(arcadeButton({ tone: "slate", size: "md" }))}
         >
           {status === "copied" ? <Check aria-hidden className="size-4.5 text-emerald-400" /> : <Copy aria-hidden className="size-4.5" />}
           {status === "copied" ? "Copiado" : "Copiar enlace"}
@@ -558,7 +559,7 @@ function LeaveLeague({ code, onLeft }: { code: string; onLeft: () => void }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3 md:px-8">
+    <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
       <button
         type="button"
         onClick={leave}

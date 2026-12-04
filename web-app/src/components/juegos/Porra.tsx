@@ -29,6 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 import { api, ApiError, errorText } from "./game-api";
 import { useGameBack } from "./liga/LeagueGate";
+import { arcadeButton } from "./arcade/ui";
 
 const API = "/api/juegos/porra";
 
@@ -116,19 +117,19 @@ export function Porra({ teams }: { teams: TeamLite[] }) {
 
   return (
     <>
-      <header className="border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <Link
           href={back.href}
-          className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+          className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
           {back.label} · {view ? `Jornada del ${formatShortDay(view.current.day)}` : "Cada noche"}
         </Link>
-        <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">La Porra</h1>
+        <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">La Porra</h1>
       </header>
 
       {/* Estado de la noche: siempre una franja del mismo alto */}
-      <section aria-label="Tu porra de esta noche" className="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-1 border-b border-slate-800 bg-gradient-to-r from-emerald-400/10 to-transparent px-4 py-3 md:px-8">
+      <section aria-label="Tu porra de esta noche" className="arcade-panel arcade-panel-emerald mx-3 mt-3 rounded-2xl md:mx-6 flex min-h-16 flex-wrap items-center gap-x-5 gap-y-1 px-4 py-3 md:px-5">
         {games && summary ? (
           <>
             <p className="font-display uppercase">
@@ -164,7 +165,7 @@ export function Porra({ teams }: { teams: TeamLite[] }) {
             <button
               type="button"
               onClick={() => setAttempt((n) => n + 1)}
-              className="inline-flex h-10 items-center gap-2 bg-slate-900 px-3 font-display text-base font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 hover:bg-slate-800"
+              className={cn(arcadeButton({ tone: "slate", size: "sm" }))}
             >
               <RotateCcw aria-hidden className="size-4" />
               Volver a intentarlo
@@ -178,7 +179,7 @@ export function Porra({ teams }: { teams: TeamLite[] }) {
       <AccountGate status={account.status} />
       {view && !view.current.outcomes && summary && summary.picked > 0 && <HiddenNote day={view.current.day} />}
       {notice && (
-        <p role="status" className="border-b border-slate-800 bg-red-500/10 px-4 py-2 text-sm text-red-200 md:px-8">
+        <p role="status" className="arcade-panel arcade-panel-ruby mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-2 text-sm text-red-200 md:px-5">
           {notice}
         </p>
       )}
@@ -189,7 +190,7 @@ export function Porra({ teams }: { teams: TeamLite[] }) {
               <GameRow key={game.id} game={game} day={view!.current.day} teams={teamById} now={now} canPlay={canPlay} onChoose={(pick) => choose(game, pick)} />
             ))
           : Array.from({ length: 4 }, (_, i) => (
-              <div key={i} aria-hidden className="h-44 border-b border-slate-800 px-4 py-4 md:px-8">
+              <div key={i} aria-hidden className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 h-44 px-4 py-4 md:px-5">
                 <span className="block h-full animate-pulse bg-slate-900/60" />
               </div>
             ))}
@@ -215,7 +216,7 @@ function AccountGate({ status }: { status: ReturnType<typeof useAccount>["status
   const back = encodeURIComponent("/juegos/porra");
   if (status === "needs-alias") {
     return (
-      <div className="border-b border-slate-800 px-4 py-3 md:px-8">
+      <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-3 md:px-5">
         <p className="text-sm text-slate-200">Elige tu alias para jugar la Porra: es lo único tuyo que verá la gente.</p>
         <Link href={`/cuenta?volver=${back}`} className="mt-1 inline-block font-display text-base font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300">
           Elegir alias ›
@@ -224,16 +225,16 @@ function AccountGate({ status }: { status: ReturnType<typeof useAccount>["status
     );
   }
   if (status === "unavailable") {
-    return <p className="border-b border-slate-800 px-4 py-3 text-sm text-slate-300 md:px-8">Tu cuenta no responde ahora mismo: vuelve en un rato para elegir.</p>;
+    return <p className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-3 text-sm text-slate-300 md:px-5">Tu cuenta no responde ahora mismo: vuelve en un rato para elegir.</p>;
   }
   return (
-    <div className="border-b border-slate-800 px-4 py-4 md:px-8">
+    <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
       <p className="text-slate-200">
         La Porra se juega con cuenta: tus elecciones se guardan hasta el salto inicial y los aciertos suman en el ranking y en tus ligas.
       </p>
       <Link
         href={`/cuenta?volver=${back}`}
-        className="mt-3 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+        className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-3")}
       >
         Entrar para jugar
       </Link>
@@ -244,7 +245,7 @@ function AccountGate({ status }: { status: ReturnType<typeof useAccount>["status
 /** En los Niveles 1 y 2, la jornada en juego nunca enseña aciertos. */
 function HiddenNote({ day }: { day: string }) {
   return (
-    <p className="flex items-start gap-2 border-b border-slate-800 px-4 py-2 text-xs text-slate-400 md:px-8">
+    <p className="flex items-start gap-2 px-4 py-2 text-xs text-slate-400 md:px-6">
       <EyeOff aria-hidden className="mt-px size-3.5 shrink-0" />
       <span>Tus aciertos de la jornada del {formatShortDay(day)}, cuando empiece la siguiente · mantén pulsado Resultados para verlos ya</span>
     </p>
@@ -286,7 +287,7 @@ function GameRow({
   const toggleBand = (band: Band) => pick(mine?.winner ?? null, mine?.band === band ? null : band);
 
   return (
-    <article aria-label={`${away?.name ?? "Visitante"} en ${home?.name ?? "local"}`} className={cn("border-b border-slate-800 px-4 py-3 md:px-8 md:py-4", closed && !mine && "opacity-60")}>
+    <article aria-label={`${away?.name ?? "Visitante"} en ${home?.name ?? "local"}`} className={cn("arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-3 md:px-5 md:py-4", closed && !mine && "opacity-60")}>
       <div className="flex items-center justify-between gap-3">
         <p className="font-display text-sm font-bold uppercase tracking-wide text-slate-300">
           {otherDay ? `${otherDay} · ` : ""}
@@ -393,7 +394,7 @@ function LastNight({ day, teams }: { day: PorraDay; teams: Map<number, TeamLite>
             const winner = game.mine?.winner ? teams.get(game.mine.winner) : null;
             const band = BANDS.find((b) => b.id === game.mine?.band);
             return (
-              <li key={game.id} className="flex items-center gap-3 border-t border-slate-800/70 px-4 py-2 text-sm md:px-8">
+              <li key={game.id} className="flex items-center gap-3 border-t border-white/5 px-4 py-2 text-sm md:px-8">
                 <span className="w-24 shrink-0 truncate font-display font-bold uppercase text-slate-300">
                   {teams.get(game.away)?.abbreviation} @ {teams.get(game.home)?.abbreviation}
                 </span>

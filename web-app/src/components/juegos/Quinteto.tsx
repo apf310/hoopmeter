@@ -43,6 +43,7 @@ import {
 import { cn } from "@/lib/utils";
 import { api, ApiError, errorText } from "./game-api";
 import { useGameBack } from "./liga/LeagueGate";
+import { arcadeButton } from "./arcade/ui";
 
 const API = "/api/juegos/quinteto";
 
@@ -149,19 +150,19 @@ export function Quinteto({ teams }: { teams: TeamLite[] }) {
 
   return (
     <>
-      <header className="border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <Link
           href={back.href}
-          className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+          className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <ArrowLeft aria-hidden className="size-3.5" />
+          <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
           {back.label} · {day ? `Jornada del ${formatShortDay(day.day)}` : "Cada noche"}
         </Link>
-        <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">El Quinteto</h1>
+        <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">El Quinteto</h1>
       </header>
 
       {/* Estado de la noche: siempre una franja del mismo alto */}
-      <section aria-label="Tu presupuesto" className="min-h-16 border-b border-slate-800 bg-gradient-to-r from-amber-400/10 to-transparent px-4 py-3 md:px-8">
+      <section aria-label="Tu presupuesto" className="arcade-panel arcade-panel-gold mx-3 mt-3 rounded-2xl md:mx-6 min-h-16 px-4 py-3 md:px-5">
         {view && day ? (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
             <p className="font-display uppercase">
@@ -205,7 +206,7 @@ export function Quinteto({ teams }: { teams: TeamLite[] }) {
             <button
               type="button"
               onClick={() => setAttempt((n) => n + 1)}
-              className="inline-flex h-10 items-center gap-2 bg-slate-900 px-3 font-display text-base font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 hover:bg-slate-800"
+              className={cn(arcadeButton({ tone: "slate", size: "sm" }))}
             >
               <RotateCcw aria-hidden className="size-4" />
               Volver a intentarlo
@@ -219,12 +220,12 @@ export function Quinteto({ teams }: { teams: TeamLite[] }) {
       <AccountGate status={account.status} />
       {day && !day.outcomes && locked && day.picks.length > 0 && <HiddenNote day={day.day} />}
       {notice && (
-        <p role="status" className="border-b border-slate-800 bg-red-500/10 px-4 py-2 text-sm text-red-200 md:px-8">
+        <p role="status" className="arcade-panel arcade-panel-ruby mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-2 text-sm text-red-200 md:px-5">
           {notice}
         </p>
       )}
 
-      <section aria-label="Tu quinteto" className="border-b border-slate-800 px-4 py-3 md:px-8 md:py-5">
+      <section aria-label="Tu quinteto" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-3 md:px-5 md:py-5">
         {view && day ? (
           view.games.length === 0 ? (
             <p className="py-6 text-sm text-slate-400">No hay partidos en los próximos días: vuelve cuando empiece la jornada siguiente.</p>
@@ -287,7 +288,7 @@ function AccountGate({ status }: { status: ReturnType<typeof useAccount>["status
   const back = encodeURIComponent("/juegos/quinteto");
   if (status === "needs-alias") {
     return (
-      <div className="border-b border-slate-800 px-4 py-3 md:px-8">
+      <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-3 md:px-5">
         <p className="text-sm text-slate-200">Elige tu alias para jugar el Quinteto: es lo único tuyo que verá la gente.</p>
         <Link href={`/cuenta?volver=${back}`} className="mt-1 inline-block font-display text-base font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300">
           Elegir alias ›
@@ -296,14 +297,14 @@ function AccountGate({ status }: { status: ReturnType<typeof useAccount>["status
     );
   }
   if (status === "unavailable") {
-    return <p className="border-b border-slate-800 px-4 py-3 text-sm text-slate-300 md:px-8">Tu cuenta no responde ahora mismo: vuelve en un rato para fichar.</p>;
+    return <p className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-3 text-sm text-slate-300 md:px-5">Tu cuenta no responde ahora mismo: vuelve en un rato para fichar.</p>;
   }
   return (
-    <div className="border-b border-slate-800 px-4 py-4 md:px-8">
+    <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
       <p className="text-slate-200">El Quinteto se juega con cuenta: tu quinteto se guarda hasta el primer partido y su valoración suma en el ranking y en tus ligas.</p>
       <Link
         href={`/cuenta?volver=${back}`}
-        className="mt-3 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+        className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-3")}
       >
         Entrar para jugar
       </Link>
@@ -314,7 +315,7 @@ function AccountGate({ status }: { status: ReturnType<typeof useAccount>["status
 /** En los Niveles 1 y 2, la jornada en juego nunca enseña cómo les fue. */
 function HiddenNote({ day }: { day: string }) {
   return (
-    <p className="flex items-start gap-2 border-b border-slate-800 px-4 py-2 text-xs text-slate-400 md:px-8">
+    <p className="flex items-start gap-2 px-4 py-2 text-xs text-slate-400 md:px-6">
       <EyeOff aria-hidden className="mt-px size-3.5 shrink-0" />
       <span>Tu valoración de la jornada del {formatShortDay(day)}, cuando empiece la siguiente · mantén pulsado Resultados para verla ya</span>
     </p>
@@ -524,7 +525,7 @@ function Picker({
           <button
             type="button"
             onClick={() => onPick(null)}
-            className="inline-flex h-11.5 items-center px-3 font-display text-base font-bold uppercase tracking-wide text-red-300 ring-1 ring-inset ring-slate-700 outline-none hover:bg-slate-900 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+            className={cn(arcadeButton({ tone: "ruby", size: "md" }))}
           >
             Quitar
           </button>
@@ -541,7 +542,7 @@ function Picker({
           const team = teams.get(player.team);
           const chosen = player.id === current;
           return (
-            <li key={player.id} className="border-b border-slate-800/70 last:border-b-0">
+            <li key={player.id} className="border-b border-white/5 last:border-b-0">
               <button
                 type="button"
                 disabled={problem !== null || chosen}
@@ -598,7 +599,7 @@ function LastNight({ day, teams }: { day: QuintetoDay; teams: Map<number, TeamLi
             const line = lines.get(pick.id);
             const counts = pick.slot < SIXTH ? line?.status === "played" : sub?.in === pick.id;
             return (
-              <li key={pick.slot} className="flex items-center gap-3 border-t border-slate-800/70 px-4 py-2 text-sm md:px-8">
+              <li key={pick.slot} className="flex items-center gap-3 border-t border-white/5 px-4 py-2 text-sm md:px-8">
                 <span className="w-10 shrink-0 font-display text-xs font-bold uppercase text-slate-500">{pick.slot === SIXTH ? "6.º" : ROLES[SLOTS[pick.slot]].short}</span>
                 <span className="min-w-0 flex-1 truncate text-slate-200">
                   {pick.name} <span className="text-slate-500">{teams.get(pick.team)?.abbreviation}</span>

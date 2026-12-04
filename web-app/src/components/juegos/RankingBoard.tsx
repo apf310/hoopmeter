@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { LIGAS, puntosOf } from "@/lib/reto";
 import { LigaArt } from "./liga/LigaArt";
 import { PrizeGlyph } from "./PrizeGlyph";
+import { arcadeButton } from "./arcade/ui";
 
 const LIGA_NAME = new Map(LIGAS.map((l) => [l.id, l.name]));
 const ROWS_SKELETON = 8;
@@ -99,7 +100,7 @@ export function useBoard(period: PeriodId, league: string | null) {
 
 export function PeriodTabs({ period, onChange }: { period: PeriodId; onChange: (period: PeriodId) => void }) {
   return (
-    <div role="tablist" aria-label="Periodo" className="grid grid-cols-4 border-b border-slate-800">
+    <div role="tablist" aria-label="Periodo" className="arcade-well mx-3 mt-3 grid grid-cols-4 gap-1 rounded-xl p-1 md:mx-6">
       {PERIODS.map((p) => {
         const active = p.id === period;
         return (
@@ -110,12 +111,11 @@ export function PeriodTabs({ period, onChange }: { period: PeriodId; onChange: (
             aria-selected={active}
             onClick={() => onChange(p.id)}
             className={cn(
-              "relative h-11.5 font-display text-base font-bold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:h-12 md:text-lg",
-              active ? "text-white" : "text-slate-400 hover:text-white"
+              "relative h-10 rounded-lg font-display text-base font-extrabold uppercase tracking-wide outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400 md:text-lg",
+              active ? "arcade-text bg-gradient-to-b from-blue-400 to-blue-700 text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.35),0_2px_0_rgb(0_0_0/0.5)]" : "text-slate-400 hover:bg-white/5 hover:text-white"
             )}
           >
             {p.label}
-            <span aria-hidden className={cn("absolute inset-x-3 bottom-0 h-[3px] bg-orange-500 transition-opacity", active ? "opacity-100" : "opacity-0")} />
           </button>
         );
       })}
@@ -131,7 +131,7 @@ function PrizeStrip({ board, range, now, league }: { board: Board | null; range:
   const title = range ? periodTitle(range) : "";
   const people = board ? `${board.total.toLocaleString("es-ES")} ${board.total === 1 ? "persona" : "personas"}` : "";
   return (
-    <section aria-label="En juego" className={cn("flex min-h-18 items-center gap-3 border-b border-slate-800 px-4 py-3 md:px-8", prize && "bg-gradient-to-r from-amber-400/12 to-transparent")}>
+    <section aria-label="En juego" className={cn("arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex min-h-18 items-center gap-3 px-4 py-3 md:px-5", prize && "arcade-panel-gold")}>
       {prize ? <PrizeGlyph piece={prize.piece} className="size-11 text-amber-300" /> : <Users aria-hidden className="size-9 shrink-0 text-slate-500" />}
       <div className="min-w-0 flex-1">
         <p className="truncate font-display text-xs font-semibold uppercase tracking-[0.25em] text-amber-300/90">
@@ -159,7 +159,7 @@ const PODIUM_BAR = ["bg-amber-300", "bg-slate-300", "bg-orange-400"];
 function Row({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) => void }) {
   const podium = row.rank <= 3 ? row.rank - 1 : -1;
   return (
-    <li className={cn("relative grid h-12 grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center border-b border-slate-800/70 pr-4 md:grid-cols-[4.5rem_minmax(0,1fr)_auto] md:pr-8", row.me && "bg-orange-500/12")}>
+    <li className={cn("relative grid h-12 grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center border-b border-white/5 pr-4 md:grid-cols-[4.5rem_minmax(0,1fr)_auto] md:pr-8", row.me && "bg-orange-500/12")}>
       {(row.me || podium >= 0) && <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", row.me ? "bg-orange-500" : PODIUM_BAR[podium])} />}
       <span className={cn("pl-4 font-display text-xl font-extrabold tabular-nums md:pl-8", podium >= 0 ? PODIUM[podium] : row.me ? "text-white" : "text-slate-400")}>{row.rank.toLocaleString("es-ES")}</span>
       <button
@@ -189,7 +189,7 @@ function Row({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) => void
 function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: string) => void }) {
   if (board && board.rows.length === 0) {
     return (
-      <p className="border-b border-slate-800 px-4 py-8 text-center text-slate-300 md:px-8">
+      <p className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-8 text-center text-slate-300 md:px-5">
         {board.league === null
           ? "Aún no ha jugado nadie el Reto esta temporada: el primero se pone líder."
           : board.period === "hoy"
@@ -199,8 +199,8 @@ function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: strin
     );
   }
   return (
-    <div>
-      <div aria-hidden className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] border-b border-slate-800 pr-4 font-display text-xs font-semibold uppercase tracking-[0.2em] text-slate-400 md:grid-cols-[4.5rem_minmax(0,1fr)_auto] md:pr-8">
+    <div className="arcade-panel arcade-panel-royal mx-3 mt-3 overflow-hidden rounded-2xl md:mx-6">
+      <div aria-hidden className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] border-b border-white/10 pr-4 font-display text-xs font-semibold uppercase tracking-[0.2em] text-slate-400 md:grid-cols-[4.5rem_minmax(0,1fr)_auto] md:pr-8">
         <span className="py-2 pl-4 md:pl-8">#</span>
         <span className="py-2">Alias</span>
         <span className="py-2">Puntos</span>
@@ -209,7 +209,7 @@ function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: strin
         {board
           ? boardLines(board.rows).map((line) =>
               "gap" in line ? (
-                <li key={`gap-${line.gap}`} aria-hidden className="h-8 border-b border-slate-800/70 text-center font-display text-lg leading-8 tracking-[0.4em] text-slate-600">
+                <li key={`gap-${line.gap}`} aria-hidden className="h-8 border-b border-white/5 text-center font-display text-lg leading-8 tracking-[0.4em] text-slate-600">
                   ···
                 </li>
               ) : (
@@ -217,7 +217,7 @@ function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: strin
               )
             )
           : Array.from({ length: ROWS_SKELETON }, (_, i) => (
-              <li key={i} aria-hidden className="flex h-12 items-center gap-3 border-b border-slate-800/70 px-4 md:px-8">
+              <li key={i} aria-hidden className="flex h-12 items-center gap-3 border-b border-white/5 px-4 md:px-8">
                 <span className="h-4 w-6 animate-pulse bg-slate-900" />
                 <span className="h-4 flex-1 animate-pulse bg-slate-900/70" />
                 <span className="h-4 w-10 animate-pulse bg-slate-900" />
@@ -251,7 +251,7 @@ function MyStanding({
     const movement = movementOf(prior, rank);
     const above = board.rows.find((r) => r.rank === rank - 1);
     return (
-      <section aria-label="Tu puesto" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-800 px-4 py-3 md:px-8">
+      <section aria-label="Tu puesto" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 md:px-5">
         <p className="font-display uppercase">
           <span className="text-3xl font-extrabold text-white tabular-nums">{rankText(rank)}</span>{" "}
           <span className="text-sm font-semibold text-slate-400">de {board.total.toLocaleString("es-ES")} · {points.toLocaleString("es-ES")} puntos</span>
@@ -269,7 +269,7 @@ function MyStanding({
   if (account.status === "signed-out" || account.status === "unknown") {
     const as = board.as;
     return (
-      <section aria-label="Tu puesto" className="border-b border-slate-800 px-4 py-4 md:px-8">
+      <section aria-label="Tu puesto" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
         <p className="text-slate-200">
           {as && localPoints ? (
             <>
@@ -282,7 +282,7 @@ function MyStanding({
         </p>
         <Link
           href={`/cuenta?volver=${encodeURIComponent(signInPath)}`}
-          className="mt-3 inline-flex h-11.5 items-center bg-orange-500 px-5 font-display text-lg font-extrabold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+          className={cn(arcadeButton({ tone: "gold", size: "md" }), "mt-3")}
         >
           Entrar para competir
         </Link>
@@ -293,7 +293,7 @@ function MyStanding({
 
   if (account.status === "needs-alias") {
     return (
-      <section aria-label="Tu puesto" className="border-b border-slate-800 px-4 py-4 md:px-8">
+      <section aria-label="Tu puesto" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5">
         <p className="text-slate-200">Elige tu alias para salir en el ranking: es lo único tuyo que verá la gente.</p>
         <Link href={`/cuenta?volver=${encodeURIComponent(signInPath)}`} className="mt-2 inline-block font-display text-base font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300">
           Elegir alias ›
@@ -303,7 +303,7 @@ function MyStanding({
   }
 
   return (
-    <section aria-label="Tu puesto" className="border-b border-slate-800 px-4 py-4 text-sm text-slate-300 md:px-8">
+    <section aria-label="Tu puesto" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 text-sm text-slate-300 md:px-5">
       <p>
         Aún no puntúas {periodName}.{" "}
         {unrankedToday
@@ -338,12 +338,12 @@ export function BoardView({
       <PrizeStrip board={board} range={range} now={now} league={board?.league != null} />
       <PorraNote board={board} />
       {failure ? (
-        <div className="border-b border-slate-800 px-4 py-6 md:px-8">
+        <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-6 md:px-5">
           <p className="text-sm text-red-300">{failure}</p>
           <button
             type="button"
             onClick={retry}
-            className="mt-3 inline-flex h-11.5 items-center gap-2 bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+            className={cn(arcadeButton({ tone: "slate", size: "md" }), "mt-3")}
           >
             <RotateCcw aria-hidden className="size-4" />
             Volver a intentarlo
@@ -368,7 +368,7 @@ export function PorraNote({ board }: { board: Board | null }) {
   // El general son solo los puntos del Reto (Tarea 8.13): la Porra y el Quinteto suman en las ligas
   if (!board?.league || !board.porraBefore || board.porraBefore > board.to) return null;
   return (
-    <p className="flex items-start gap-2 border-b border-slate-800 px-4 py-2 text-xs text-slate-400 md:px-8">
+    <p className="flex items-start gap-2 px-4 py-2 text-xs text-slate-400 md:px-6">
       <EyeOff aria-hidden className="mt-px size-3.5 shrink-0" />
       <span>La Porra y el Quinteto, antes de la jornada del {formatShortDay(board.porraBefore)} · mantén pulsado Resultados para verlos al día</span>
     </p>

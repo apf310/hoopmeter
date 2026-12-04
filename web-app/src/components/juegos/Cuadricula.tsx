@@ -31,6 +31,7 @@ import { api, ApiError, errorText, postMove } from "./game-api";
 import { PlayerGuessInput, type GuessOption } from "./PlayerGuessInput";
 import { ShareDayButton } from "./ShareDayButton";
 import { useGameBack } from "./liga/LeagueGate";
+import { arcadeButton } from "./arcade/ui";
 
 const API = "/api/juegos/3x3";
 const GAME_ID = "3x3";
@@ -157,16 +158,16 @@ export function Cuadricula() {
 
   return (
     <>
-      <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-10">
+      <header className="flex items-end justify-between gap-3 px-4 pb-3 pt-4 md:px-6 md:pb-5 md:pt-8">
         <div className="min-w-0">
           <Link
             href={back.href}
-            className="inline-flex items-center gap-1 font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange-400 hover:text-orange-300 sm:tracking-[0.3em]"
+            className="mb-2 inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 pl-2 pr-3 font-display text-xs font-extrabold uppercase tracking-[0.15em] text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] outline-none transition-colors hover:border-orange-400/60 hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
           >
-            <ArrowLeft aria-hidden className="size-3.5" />
+            <ArrowLeft aria-hidden className="size-3.5 shrink-0 text-orange-400" strokeWidth={3} />
             {back.label} · {challengeTitle(day)}
           </Link>
-          <h1 className="font-display text-4xl font-extrabold uppercase leading-none text-white md:text-6xl">
+          <h1 className="arcade-title font-display text-5xl font-extrabold uppercase leading-[0.92] text-white md:text-7xl">
             3×3 <span className="align-middle text-base font-bold tracking-wide text-slate-300 md:text-xl">· Franquicias y logros</span>
           </h1>
         </div>
@@ -178,7 +179,7 @@ export function Cuadricula() {
       <StatusStrip view={view} done={doneToday} known={data !== null} />
 
       <div className="grid md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] md:divide-x md:divide-slate-800">
-        <section aria-label="El tablero" className="border-b border-slate-800 px-4 py-4 md:px-8 md:py-6">
+        <section aria-label="El tablero" className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 px-4 py-4 md:px-5 md:py-6">
           <Board
             puzzle={puzzle}
             view={view}
@@ -198,7 +199,7 @@ export function Cuadricula() {
               <button
                 type="button"
                 onClick={retry}
-                className="mt-3 inline-flex h-11.5 items-center bg-slate-900 px-4 font-display text-lg font-bold uppercase tracking-wide text-white ring-1 ring-inset ring-slate-700 outline-none hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-orange-400 md:h-11"
+                className={cn(arcadeButton({ tone: "slate", size: "md" }), "mt-3")}
               >
                 Reintentar
               </button>
@@ -238,7 +239,7 @@ function StatusStrip({ view, done, known }: { view: RunView | null; done: Challe
   const used = view?.used ?? 0;
   const hits = view?.cells.filter((c) => c?.hit).length ?? 0;
   return (
-    <div className="flex min-h-11 items-center gap-3 border-b border-slate-800 px-4 py-2 md:px-8">
+    <div className="arcade-panel arcade-panel-slate mx-3 mt-3 rounded-2xl md:mx-6 flex min-h-11 items-center gap-3 px-4 py-2 md:px-5">
       <ol className="flex gap-1" aria-label={`${used} de ${CELLS} intentos`}>
         {/* Una por casilla: verde los aciertos, gris los fallos */}
         {Array.from({ length: CELLS }, (_, i) => {
@@ -482,7 +483,7 @@ function Result({ view, puzzle, nextIn }: { view: RunView; puzzle: PublicPuzzle;
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link
             href={back.href}
-            className="inline-flex h-11.5 items-center bg-orange-500 px-4 font-display text-lg font-bold uppercase tracking-wide text-slate-950 outline-none transition-colors hover:bg-orange-400 focus-visible:ring-2 focus-visible:ring-orange-300 md:h-11"
+            className={cn(arcadeButton({ tone: "gold", size: "md" }))}
           >
             {back.done}
           </Link>
