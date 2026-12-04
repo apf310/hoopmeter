@@ -6,6 +6,7 @@ import { LoaderCircle, X } from "lucide-react";
 import { PrizeGlyph } from "@/components/juegos/PrizeGlyph";
 import { PrizeShareExport } from "@/components/share/PrizeShareCard";
 import { usePortalContainer } from "@/components/ui/portal-container";
+import { useCloseOnHide } from "@/lib/dialogs";
 import { pieceFacts, pieceLook, PIECES, pieceTitle, pieceWhen, type Piece } from "@/lib/prizes";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ export function PieceInspector({
   onRevealed?: () => void;
 }) {
   const container = usePortalContainer();
+  useCloseOnHide(open && piece !== null, () => onOpenChange(false));
   return (
     <Dialog.Root open={open && piece !== null} onOpenChange={onOpenChange}>
       <Dialog.Portal container={container}>

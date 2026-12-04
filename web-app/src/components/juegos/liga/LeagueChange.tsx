@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useModalDialog } from "@/lib/dialogs";
 import { LIGAS, LOCK_INDEX, type Liga } from "@/lib/reto";
 import { cn } from "@/lib/utils";
 import { LigaArt } from "./LigaArt";
@@ -21,13 +21,9 @@ const SPARKS: readonly [x: number, y: number, size: number, delay: number][] = [
  * (lo que resta fallar ahora o el candado). Se cierra con "Seguir", Escape o tocando fuera.
  */
 export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; onClose: () => void }) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  const { dialog, props } = useModalDialog(onClose);
   const up = dir > 0;
   const index = LIGAS.indexOf(liga);
-
-  useEffect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  }, [dialog]);
 
   const detail = up
     ? liga.lock
@@ -39,10 +35,8 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
 
   return (
     <dialog
-      ref={setDialog}
+      {...props}
       aria-labelledby="liga-cambio"
-      onClose={onClose}
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-slate-950 p-0 text-white backdrop:bg-slate-950"
       style={{ background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${liga.color} 32%, #020617) 0%, #020617 68%)` }}
     >

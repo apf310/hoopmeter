@@ -130,6 +130,8 @@ function PrizeStrip({ board, range, now, league }: { board: Board | null; range:
   const prize = board ? prizeOf(board.period, board.league) : null;
   const title = range ? periodTitle(range) : "";
   const people = board ? `${board.total.toLocaleString("es-ES")} ${board.total === 1 ? "persona" : "personas"}` : "";
+  // En una liga, cuántos sois; en el general, cuántos compiten ("1 persona compite")
+  const crowd = board ? (league ? people : `${people} ${board.total === 1 ? "compite" : "compiten"}`) : "";
   return (
     <section aria-label="En juego" className={cn("flex min-h-18 items-center gap-3 border-b border-slate-800 px-4 py-3 md:px-8", prize && "bg-gradient-to-r from-amber-400/12 to-transparent")}>
       {prize ? <PrizeGlyph piece={prize.piece} className="size-11 text-amber-300" /> : <Users aria-hidden className="size-9 shrink-0 text-slate-500" />}
@@ -140,10 +142,10 @@ function PrizeStrip({ board, range, now, league }: { board: Board | null; range:
         <p className="truncate font-display text-xl font-extrabold uppercase leading-tight text-white md:text-2xl">
           {board ? (prize ? prize.text : "Por el honor") : <span className="text-transparent">·</span>}
         </p>
-        <p className="truncate text-xs text-slate-400 sm:hidden">{[board ? (league ? people : `${people} compiten`) : "", range && now !== null ? closesText(range, now) : ""].filter(Boolean).join(" · ") || " "}</p>
+        <p className="truncate text-xs text-slate-400 sm:hidden">{[crowd, range && now !== null ? closesText(range, now) : ""].filter(Boolean).join(" · ") || " "}</p>
       </div>
       <div className="hidden shrink-0 text-right text-xs leading-snug text-slate-400 sm:block md:text-sm">
-        <p className="font-semibold text-slate-200">{board ? (league ? people : `${people} compiten`) : ""}</p>
+        <p className="font-semibold text-slate-200">{crowd}</p>
         <p>{range && now !== null ? closesText(range, now) : ""}</p>
       </div>
     </section>

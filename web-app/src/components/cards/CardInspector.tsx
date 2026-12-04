@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { LoaderCircle, Repeat2, Rotate3d, X } from "lucide-react";
+import { useCloseOnHide } from "@/lib/dialogs";
 import { SEAL_LABEL, type CardSpec } from "@/lib/player-card";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ const loadStage = () => (stageModule ??= import("./card-stage"));
  */
 export function CardInspector({ spec, children }: { spec: CardSpec; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  useCloseOnHide(open, () => setOpen(false));
   const label = `Ver la carta de ${spec.name} en 3D`;
 
   return (

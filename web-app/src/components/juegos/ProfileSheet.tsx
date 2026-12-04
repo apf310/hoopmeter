@@ -5,6 +5,7 @@ import { Flame, X } from "lucide-react";
 import { PrizeShowcase } from "@/components/prizes/PrizeShowcase";
 import { PortalContainer } from "@/components/ui/portal-container";
 import { useSpoilerLevel } from "@/context/SpoilerContext";
+import { useModalDialog } from "@/lib/dialogs";
 import { rankText, sinceText, type Profile } from "@/lib/ranking";
 import { loadProfile, RankingError } from "@/lib/ranking-client";
 import { cn } from "@/lib/utils";
@@ -17,25 +18,12 @@ import { BallIcon, LigaArt } from "./liga/LigaArt";
  * en el escritorio. Solo lo público: nunca nada de Google.
  */
 export function ProfileSheet({ alias, onClose }: { alias: string; onClose: () => void }) {
-  // En estado (no en ref): las ventanas que se abren desde la vitrina se abren dentro (`PortalContainer`)
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  // Las ventanas que se abren desde la vitrina se abren dentro (`PortalContainer`)
+  const { dialog, props } = useModalDialog(onClose);
   // Con el nivel: sus puestos llevan la Porra (Tarea 8.8), al día solo en el Nivel 3
   const level = useSpoilerLevel();
   const key = `${alias}|${level}`;
   const [loaded, setLoaded] = useState<{ key: string; profile: Profile | null; failure: string | null } | null>(null);
-
-  useEffect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  }, [dialog]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => {
-      root.style.overflow = previous;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,12 +42,10 @@ export function ProfileSheet({ alias, onClose }: { alias: string; onClose: () =>
 
   return (
     <dialog
-      ref={setDialog}
+      {...props}
       aria-labelledby="profile-sheet-title"
-      onClose={onClose}
       // Escape cierra primero la pieza abierta encima (o su ventana de compartir), no el perfil
       onCancel={(event) => event.currentTarget.querySelector('[role="dialog"]') && event.preventDefault()}
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       className="fixed inset-0 m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain border-0 border-t border-slate-700 bg-slate-950 p-0 text-slate-100 backdrop:bg-slate-950/75 backdrop:backdrop-blur-sm md:my-0 md:ml-auto md:mr-0 md:h-dvh md:max-h-none md:w-[28rem] md:border-l md:border-t-0"
     >
       <header className="relative overflow-hidden border-b border-slate-800">

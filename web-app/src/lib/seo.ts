@@ -178,6 +178,7 @@ export const STATIC_PAGES: readonly (Omit<SitemapEntry, "lastModified"> & { upda
   { url: "/juegos", changeFrequency: "daily", priority: 0.6 },
   { url: "/juegos/reto", changeFrequency: "daily", priority: 0.5 },
   { url: "/juegos/ranking", changeFrequency: "daily", priority: 0.4 },
+  { url: "/avisos", changeFrequency: "weekly", priority: 0.4 },
   { url: "/acerca", changeFrequency: "weekly", priority: 0.3 },
   { url: "/privacidad", changeFrequency: "weekly", priority: 0.2, updates: "legal" },
   { url: "/aviso-legal", changeFrequency: "weekly", priority: 0.2, updates: "legal" },

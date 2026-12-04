@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Lock, Trophy, X } from "lucide-react";
+import { useModalDialog } from "@/lib/dialogs";
 import { formatPoints, LIGAS, ligaOf, SHOTS } from "@/lib/reto";
 import { cn } from "@/lib/utils";
 import { BallIcon, LigaArt } from "./LigaArt";
@@ -13,37 +14,28 @@ import { BallIcon, LigaArt } from "./LigaArt";
  * se suben. Hoja inferior en el móvil y ventana en el escritorio.
  */
 export function LeagueRoad({ points, onClose }: { points: number | null; onClose: () => void }) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  // Se cierra también al ir al ranking o al esconderse la página (Tarea 8.16)
+  const { dialog, props } = useModalDialog(onClose);
   const strip = useRef<HTMLOListElement>(null);
   const current = points === null ? 0 : ligaOf(points).index;
   const [visible, setVisible] = useState(current);
 
+  // Empieza en tu liga, sin animación (ya abierta: el efecto de `useModalDialog` va antes)
   useEffect(() => {
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    // Empieza en tu liga, sin animación
+    if (!dialog) return;
     const card = strip.current?.children[current] as HTMLElement | undefined;
     card?.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
   }, [dialog, current]);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => {
-      root.style.overflow = previous;
-    };
-  }, []);
-
-  // Cuál se ve (para las flechas y los puntos de abajo)
+  // Cuál se ve (para las flechas y los puntos de abajo): la del centro, la única entera (de las de al lado asoma un trozo)
   useEffect(() => {
     const list = strip.current;
     if (!list) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) setVisible(Number((entry.target as HTMLElement).dataset.index));
+        for (const entry of entries) if (entry.intersectionRatio >= 0.9) setVisible(Number((entry.target as HTMLElement).dataset.index));
       },
-      { root: list, threshold: 0.6 }
+      { root: list, threshold: 0.9 }
     );
     for (const child of list.children) observer.observe(child);
     return () => observer.disconnect();
@@ -58,10 +50,8 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
 
   return (
     <dialog
-      ref={setDialog}
+      {...props}
       aria-labelledby="ligas-titulo"
-      onClose={onClose}
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") go(visible + 1);
         if (event.key === "ArrowLeft") go(visible - 1);
@@ -81,6 +71,8 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
       </header>
 
       <div className="relative">
+        {/* Cada ficha ocupa el hueco entre los rellenos (78 % del ancho en el móvil, 40 % en el escritorio) para que
+            quepan los nombres; de las de al lado asoma un trozo */}
         <ol
           ref={strip}
           aria-label="De Barrio a GOAT"
@@ -96,7 +88,7 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
                 data-index={i}
                 aria-current={here ? "step" : undefined}
                 className={cn(
-                  "relative flex w-[78%] shrink-0 snap-center flex-col items-center gap-1 overflow-hidden border px-4 pb-4 pt-2 text-center md:w-[40%]",
+                  "relative flex w-full shrink-0 snap-center flex-col items-center gap-1 overflow-hidden border px-4 pb-4 pt-2 text-center",
                   here ? "border-transparent" : "border-slate-800"
                 )}
                 style={here ? { background: `linear-gradient(180deg, ${liga.color}26, transparent 70%)`, boxShadow: `inset 0 0 0 2px ${liga.color}` } : undefined}

@@ -128,6 +128,8 @@
   }
   html {
     @apply font-sans;
+    /* Barras de desplazamiento y controles nativos oscuros (en Windows salían blancos, también en las ventanas) */
+    color-scheme: dark;
   }
 }
 /* Móvil: todo un 12,5 % más compacto para ver más contenido de un vistazo. Tailwind mide textos, márgenes
