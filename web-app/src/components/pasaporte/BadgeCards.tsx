@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import { Check, Lock, X } from "lucide-react";
+import { useModalDialog } from "@/lib/dialogs";
 import type { BadgeState, BadgeTier } from "@/lib/pasaporte";
 import { cn } from "@/lib/utils";
 import { BADGE_COLORS, BadgeMedal } from "./BadgeMedal";
@@ -201,16 +202,13 @@ function BadgeFace({ badge, big = false }: { badge: BadgeState; big?: boolean })
  * que llevas. Se cierra con la ×, Escape o tocando fuera.
  */
 function BadgeDialog({ badge, onClose }: { badge: BadgeState; onClose: () => void }) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  }, [dialog]);
+  // Se cierra también al esconderse la página (Tarea 8.16)
+  const { props } = useModalDialog(onClose);
 
   const missing = badge.target - badge.progress;
   return (
     <dialog
-      ref={setDialog}
+      {...props}
       aria-label={badge.name}
       onCancel={(event) => {
         // Escape: se cierra con la animación de vuelta, no de golpe

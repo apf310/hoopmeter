@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { m } from "framer-motion";
+import { useModalDialog } from "@/lib/dialogs";
 import { cn } from "@/lib/utils";
 import { BallIcon } from "../liga/LigaArt";
 import { celebrate } from "./confetti";
@@ -30,15 +31,16 @@ export function RewardModal({
   cta?: string;
   onClose: () => void;
 }) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  // Se cierra también al esconderse la página (Tarea 8.16)
+  const { dialog, props } = useModalDialog(onClose);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [counting, setCounting] = useState(false);
   const shown = useCountUp(points, { run: counting, ms: 1_000 });
   const done = counting && shown === points;
 
+  // Ya abierta: el efecto de `useModalDialog` va antes
   useEffect(() => {
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
+    if (!dialog) return;
     void celebrate({ colors: [color], canvas: canvas.current });
     // Los puntos empiezan a contar cuando ya se ve la recompensa
     const timer = window.setTimeout(() => setCounting(true), 380);
@@ -47,10 +49,8 @@ export function RewardModal({
 
   return (
     <dialog
-      ref={setDialog}
+      {...props}
       aria-labelledby="recompensa-titulo"
-      onClose={onClose}
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-white backdrop:bg-slate-950/85"
       style={{ background: `radial-gradient(circle at 50% 42%, color-mix(in srgb, ${color} 30%, #0a1330) 0%, rgb(2 6 23 / 0.94) 62%)` }}
     >

@@ -7,6 +7,7 @@ import { Check, Clapperboard, Download, ImageIcon, LoaderCircle, RectangleHorizo
 import { LogoMark } from "@/components/layout/LogoMark";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { BRAND } from "@/lib/brand";
+import { useCloseOnHide } from "@/lib/dialogs";
 import { isNativeApp, shareFileNatively } from "@/lib/native";
 import { canEncodeVideoHere } from "@/lib/video-export";
 import { cn } from "@/lib/utils";
@@ -126,6 +127,7 @@ export function SocialCardExporter({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  useCloseOnHide(open, () => setOpen(false));
   const container = usePortalContainer();
 
   return (

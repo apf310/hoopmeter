@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, X } from "lucide-react";
@@ -8,6 +8,7 @@ import { ShotCourt } from "@/components/games/detail/ShotChart";
 import { PlayerPhoto } from "@/components/players/PlayerPhoto";
 import type { GameDetail } from "@/lib/game-detail";
 import { decimal, doubleDouble, findPlayer, minutes, pct, periodChip, shooting, signed, type MatchupTeam } from "@/lib/game-format";
+import { useModalDialog } from "@/lib/dialogs";
 import { teamLogoUrl } from "@/lib/nba-cdn";
 import { playerPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -31,19 +32,8 @@ export function PlayerGameSheet({
   onClose: () => void;
   onShowShots: (teamId: number, playerId: number) => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    // Sin scroll de la página de detrás mientras el panel está abierto
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => {
-      root.style.overflow = previous;
-    };
-  }, []);
+  // Se cierra también al ir a la ficha del jugador o al esconderse la página (Tarea 8.16)
+  const { dialog, props } = useModalDialog(onClose);
 
   const found = findPlayer(detail, playerId);
   if (!found) return null;
@@ -55,11 +45,8 @@ export function PlayerGameSheet({
 
   return (
     <dialog
-      ref={dialogRef}
+      {...props}
       aria-labelledby="player-sheet-title"
-      onClose={onClose}
-      // Tocar fuera del panel (el fondo) lo cierra
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       className="fixed inset-0 m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain border-0 border-t border-slate-700 bg-slate-950 p-0 text-slate-100 backdrop:bg-slate-950/75 backdrop:backdrop-blur-sm md:my-0 md:ml-auto md:mr-0 md:h-dvh md:max-h-none md:w-[32rem] md:border-l md:border-t-0"
     >
       <div>
@@ -70,7 +57,7 @@ export function PlayerGameSheet({
           <div aria-hidden className="absolute inset-0 bg-slate-950/40" />
           <button
             type="button"
-            onClick={() => dialogRef.current?.close()}
+            onClick={() => dialog?.close()}
             aria-label="Cerrar"
             className="absolute right-2 top-2 z-10 p-2 text-white/80 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
           >

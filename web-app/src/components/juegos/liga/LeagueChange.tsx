@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { m } from "framer-motion";
+import { useModalDialog } from "@/lib/dialogs";
 import { LIGAS, LOCK_INDEX, type Liga } from "@/lib/reto";
 import { cn } from "@/lib/utils";
 import { celebrate } from "../arcade/confetti";
@@ -24,16 +25,15 @@ const SPARKS: readonly [x: number, y: number, size: number, delay: number][] = [
  * (lo que resta fallar ahora o el candado). Se cierra con "Seguir", Escape o tocando fuera.
  */
 export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; onClose: () => void }) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  const { dialog, props } = useModalDialog(onClose);
   const up = dir > 0;
   const index = LIGAS.indexOf(liga);
   const confettiCanvas = useRef<HTMLCanvasElement>(null);
 
+  // Al subir, confeti de su color (en el lienzo del diálogo: la capa superior taparía el de la página). Ya abierta: el
+  // efecto de `useModalDialog` va antes.
   useEffect(() => {
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    // Al subir, confeti de su color (en el lienzo del diálogo: la capa superior taparía el de la página)
-    if (up) void celebrate({ colors: [liga.color], canvas: confettiCanvas.current });
+    if (dialog && up) void celebrate({ colors: [liga.color], canvas: confettiCanvas.current });
   }, [dialog, up, liga.color]);
 
   const detail = up
@@ -46,10 +46,8 @@ export function LeagueChange({ liga, dir, onClose }: { liga: Liga; dir: 1 | -1; 
 
   return (
     <dialog
-      ref={setDialog}
+      {...props}
       aria-labelledby="liga-cambio"
-      onClose={onClose}
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-slate-950 p-0 text-white backdrop:bg-slate-950"
       style={{ background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${liga.color} 32%, #020617) 0%, #020617 68%)` }}
     >

@@ -126,7 +126,8 @@ describe("seo · metadatos y sitemap", () => {
     assert.ok(urls.includes(`${SITE_URL}/teams/1610612743-denver-nuggets`));
     assert.ok(urls.includes(`${SITE_URL}/players/203999-nikola-jokic`));
     assert.ok(urls.includes(`${SITE_URL}/games/0022600250`));
-    assert.ok(!urls.some((u) => u.includes("/avisos") || u.includes("/api/")));
+    assert.ok(urls.includes(`${SITE_URL}/avisos`), "el aviso de la mañana también se busca (Tarea 8.16)");
+    assert.ok(!urls.some((u) => u.includes("/api/") || u.includes("/cuenta") || u.includes("/pasaporte")));
     assert.equal(new Set(urls).size, urls.length);
   });
 
