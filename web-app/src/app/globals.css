@@ -325,6 +325,14 @@
     --dark: #b91c1c;
     --edge: #6f1414;
   }
+  /* Premios en la portada de Juegos (Tarea 8.20) */
+  .arcade-btn-violet {
+    --hi: #f5d0fe;
+    --mid: #e879f9;
+    --lo: #c026d3;
+    --dark: #a21caf;
+    --edge: #4a044e;
+  }
   .arcade-btn-slate {
     --hi: #6b7a93;
     --mid: #3b4a63;

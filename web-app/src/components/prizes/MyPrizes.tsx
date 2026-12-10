@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Star } from "lucide-react";
 import { markSeen, PrizesError, saveShowcase, useMyPrizes } from "@/lib/prizes-client";
 import { AWARDED_PIECES, FOUNDERS, MIN_ACCOUNT_DAYS, PIECES, showcaseOf, SHOWCASE_SIZE, toggleShowcase, type Piece } from "@/lib/prizes";
@@ -17,6 +17,12 @@ export function MyPrizes() {
   const [open, setOpen] = useState<{ piece: Piece; reveal: boolean } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const section = useRef<HTMLElement>(null);
+
+  // Desde el botón de Premios de Juegos (Tarea 8.20): `/cuenta#premios` baja hasta aquí (se pinta después de navegar)
+  useEffect(() => {
+    if (window.location.hash === "#premios") section.current?.scrollIntoView({ block: "start" });
+  }, []);
 
   const pieces = prizes?.pieces ?? [];
   const shown = prizes ? showcaseOf(prizes.pieces, prizes.showcase.length > 0 ? prizes.showcase : null).map((p) => p.id) : [];
@@ -34,7 +40,7 @@ export function MyPrizes() {
   }
 
   return (
-    <section aria-labelledby="my-prizes" className="border-b border-slate-800">
+    <section ref={section} id="premios" aria-labelledby="my-prizes" className="scroll-mt-16 border-b border-slate-800">
       <div className="flex items-baseline justify-between gap-3 px-4 pt-5 md:px-8">
         <h2 id="my-prizes" className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-300">
           Tus premios

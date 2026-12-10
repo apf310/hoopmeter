@@ -14,6 +14,7 @@ export const arcadeButton = cva(
         royal: "arcade-btn-royal",
         emerald: "arcade-btn-emerald",
         ruby: "arcade-btn-ruby",
+        violet: "arcade-btn-violet",
         slate: "arcade-btn-slate",
       },
       size: {
@@ -32,7 +33,7 @@ export const arcadeButton = cva(
 
 export type ArcadeButtonProps = VariantProps<typeof arcadeButton>;
 
-export type ArcadeTone = "gold" | "royal" | "emerald" | "ruby" | "slate";
+export type ArcadeTone = "gold" | "royal" | "emerald" | "ruby" | "violet" | "slate";
 
 /**
  * Panel tipo carta (marco iluminado del color `tone`; con `style={{ "--tone": color }}`, de cualquier color). `clip: false`

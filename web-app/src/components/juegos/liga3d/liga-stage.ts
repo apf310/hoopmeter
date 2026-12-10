@@ -37,6 +37,8 @@ export type LeagueStageOptions = {
   start: number;
   /** Solo una isla, sin vecinas ni gestos de cambiar de liga (el anuncio de subir). */
   single?: boolean;
+  /** false: solo se mira (la isla de la portada de Juegos, dentro de un enlace): sin gestos y gira sola desde el principio. */
+  interactive?: boolean;
   onSwipe?: (dir: 1 | -1) => void;
   /** El primer toque (para quitar la pista de cómo se usa). */
   onInteract?: () => void;
@@ -49,7 +51,7 @@ export type LeagueStage = {
   destroy: () => void;
 };
 
-export function createLeagueStage(host: HTMLElement, { ids, states: initial, start, single = false, onSwipe, onInteract }: LeagueStageOptions): LeagueStage {
+export function createLeagueStage(host: HTMLElement, { ids, states: initial, start, single = false, interactive = true, onSwipe, onInteract }: LeagueStageOptions): LeagueStage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setClearColor(0x000000, 0);
@@ -60,7 +62,10 @@ export function createLeagueStage(host: HTMLElement, { ids, states: initial, sta
   s.key.shadow.camera.updateProjectionMatrix();
   const canvas = renderer.domElement;
   canvas.setAttribute("aria-hidden", "true");
-  Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none", cursor: "grab" });
+  Object.assign(
+    canvas.style,
+    interactive ? { display: "block", width: "100%", height: "100%", touchAction: "none", cursor: "grab" } : { display: "block", width: "100%", height: "100%", pointerEvents: "none" }
+  );
   host.prepend(canvas);
 
   const still = calm();
@@ -69,8 +74,10 @@ export function createLeagueStage(host: HTMLElement, { ids, states: initial, sta
   let target = start;
   let pos = start;
   let vel = 0;
-  let idle = 0;
+  let idle = interactive ? 0 : 1e6;
   let time = 0;
+  /** Fuera de la pantalla no se dibuja. */
+  let onScreen = true;
   /** Paso de blanco y negro a color (segundos desde que empezó; null = nada). */
   let colorize: number | null = null;
 
@@ -111,6 +118,8 @@ export function createLeagueStage(host: HTMLElement, { ids, states: initial, sta
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   resize();
+  const seen = new IntersectionObserver(([entry]) => (onScreen = entry.isIntersecting));
+  seen.observe(host);
 
   // ------------------------------------------------------------------ gestos
   const drag = { on: false, id: -1, x: 0, y: 0, x0: 0, y0: 0, t0: 0 };
@@ -159,10 +168,12 @@ export function createLeagueStage(host: HTMLElement, { ids, states: initial, sta
       else if (at > 0.83) onSwipe(1);
     }
   };
-  canvas.addEventListener("pointerdown", down);
-  canvas.addEventListener("pointermove", move);
-  canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", up);
+  if (interactive) {
+    canvas.addEventListener("pointerdown", down);
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerup", up);
+    canvas.addEventListener("pointercancel", up);
+  }
 
   // ------------------------------------------------------------------ cada fotograma
   let last = performance.now();
@@ -171,7 +182,7 @@ export function createLeagueStage(host: HTMLElement, { ids, states: initial, sta
     raf = requestAnimationFrame(step);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (document.hidden) return;
+    if (document.hidden || !onScreen || !host.clientWidth) return;
     time += dt;
     idle += dt;
 
@@ -253,6 +264,7 @@ export function createLeagueStage(host: HTMLElement, { ids, states: initial, sta
     destroy: () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
+      seen.disconnect();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);

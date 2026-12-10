@@ -25,6 +25,7 @@ export function LeagueStage({
   onSwipe,
   onInteract,
   single = false,
+  interactive = true,
   celebrate = 0,
   className,
   children,
@@ -34,6 +35,8 @@ export function LeagueStage({
   onSwipe?: (dir: 1 | -1) => void;
   onInteract?: () => void;
   single?: boolean;
+  /** false: solo se mira (dentro de un enlace): sin gestos. */
+  interactive?: boolean;
   celebrate?: number;
   className?: string;
   children?: ReactNode;
@@ -59,6 +62,7 @@ export function LeagueStage({
           states: now.states,
           start: now.index,
           single,
+          interactive,
           onSwipe: (dir) => latest.current.onSwipe?.(dir),
           onInteract: () => latest.current.onInteract?.(),
         });
@@ -72,7 +76,7 @@ export function LeagueStage({
       stage.current?.destroy();
       stage.current = null;
     };
-  }, [single]);
+  }, [single, interactive]);
 
   useEffect(() => stage.current?.setStates(states), [states, mode]);
   useEffect(() => stage.current?.go(index), [index, mode]);
@@ -82,7 +86,7 @@ export function LeagueStage({
 
   return (
     <div ref={host} className={cn("relative select-none", className)}>
-      {mode !== "3d" && <FlatCarousel index={index} states={states} single={single} onSwipe={mode === "flat" ? onSwipe : undefined} onInteract={onInteract} />}
+      {mode !== "3d" && <FlatCarousel index={index} states={states} single={single} onSwipe={mode === "flat" && interactive ? onSwipe : undefined} onInteract={onInteract} />}
       {children}
     </div>
   );
