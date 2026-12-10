@@ -1,6 +1,8 @@
 -- =============================================================
 -- Tareas 8.2-8.6, 8.10 y 8.11: partidas de ¿Más o menos?, Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego comprobadas en el servidor.
 -- Tarea 8.13: también el Reto del día ('reto', con las piezas de Adivina y Tiro Ciego; lo que vale va en su foto del día).
+-- Tarea 8.17: el Reto guarda dentro la partida de su juego ({v: 2, day, game, run}); antes de este arreglo (10-dic)
+-- `game_run_create` lo rechazaba y cada partida se quedaba en la memoria de una instancia (recargar la perdía).
 -- Ejecutar una vez en Supabase > SQL Editor, DESPUÉS de gm.sql (usa su clave `gm_secret` y `private.gm_check_secret`).
 -- Volver a ejecutarlo no rompe nada.
 --
@@ -82,11 +84,15 @@ set search_path = ''
 as $$
 declare
     v_id uuid;
+    v_play jsonb;
 begin
     perform private.gm_check_secret(p_secret);
+    -- El Reto (Tarea 8.17) lleva dentro la partida de su juego: {v: 2, day, game, run: {answers, ...}}
+    v_play := case when p_game = 'reto' and p_state ? 'run' then p_state -> 'run' else p_state end;
     if p_game is null or p_game not in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro') or p_day is null
-       or jsonb_typeof(p_state -> 'answers') is distinct from 'array' or jsonb_array_length(p_state -> 'answers') <> 0
-       or (p_game = 'mas-o-menos' and jsonb_typeof(p_state -> 'questions') is distinct from 'array')
+       or jsonb_typeof(v_play -> 'answers') is distinct from 'array' or jsonb_array_length(v_play -> 'answers') <> 0
+       or ((p_game = 'mas-o-menos' or (p_game = 'reto' and p_state ->> 'game' = 'mas-o-menos'))
+           and jsonb_typeof(v_play -> 'questions') is distinct from 'array')
        or length(p_state::text) > 40000 then
         raise exception 'Partida no válida';
     end if;
@@ -144,9 +150,12 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+    -- El Reto (Tarea 8.17): las respuestas van dentro de la partida de su juego
+    v_play jsonb := case when p_state ? 'run' then p_state -> 'run' else p_state end;
 begin
     perform private.gm_check_secret(p_secret);
-    if jsonb_typeof(p_state -> 'answers') is distinct from 'array' or jsonb_array_length(p_state -> 'answers') <> p_step + 1
+    if jsonb_typeof(v_play -> 'answers') is distinct from 'array' or jsonb_array_length(v_play -> 'answers') <> p_step + 1
        or length(p_state::text) > 40000 then
         raise exception 'Respuesta no válida';
     end if;

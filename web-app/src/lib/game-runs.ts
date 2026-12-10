@@ -11,6 +11,8 @@
 // cuenta). Si Supabase no responde al crearla, la partida sigue en memoria pero sin cuenta: no puntúa (sin la base de
 // datos no se puede asegurar que sea la única).
 import { randomUUID } from "node:crypto";
+import { saveAppError } from "./app-errors";
+import { buildReport } from "./error-report";
 import { getSupabase } from "./supabase";
 
 export type RunGame = "mas-o-menos" | "adivina" | "carrera" | "3x3" | "tiro" | "reto";
@@ -26,6 +28,17 @@ export async function callGameDb(name: string, args: Record<string, unknown>): P
   const { data, error } = await getSupabase().rpc(name, args).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message);
   return data;
+}
+
+/**
+ * Una partida que no se ha podido guardar en Supabase se juega solo en esta instancia: recargar en otra la pierde (y
+ * deja empezar de cero). Se avisa en `app_errors` (Tarea 6.27) para que no pase días sin que nadie lo vea.
+ */
+function reportMemoryOnly(game: RunGame, what: string, error: unknown) {
+  const message = `[juegos/${game}] ${what}: ${error instanceof Error ? error.message : String(error)}`;
+  console.error(message);
+  const report = buildReport({ message, path: "/api/juegos/reto" });
+  if (report) void saveAppError("web-server", report);
 }
 
 /** Lo que guarda la base de datos de cada partida, además de su estado. */
@@ -103,7 +116,7 @@ export function createRunStore<S extends { day: string }>(
       remember(id, state, true, user);
     } catch (error) {
       // Supabase no responde: la partida sigue en esta instancia
-      console.error(`[juegos/${game}] jugada solo en esta instancia:`, error instanceof Error ? error.message : error);
+      reportMemoryOnly(game, "jugada solo en esta instancia", error);
       remember(id, state, false, user);
     }
     return true;
@@ -129,7 +142,7 @@ export function createRunStore<S extends { day: string }>(
           remember(id, state, true, user);
           return { id, existing: false };
         } catch (error) {
-          console.error(`[juegos/${game}] partida solo en esta instancia:`, error instanceof Error ? error.message : error);
+          reportMemoryOnly(game, "partida solo en esta instancia", error);
         }
       }
       remember(id, state, false, null);
