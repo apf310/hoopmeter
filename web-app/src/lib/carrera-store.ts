@@ -1,42 +1,13 @@
-// Carrera oculta en el servidor (Tarea 8.4): la foto del día y las partidas. Solo servidor.
+// Carrera oculta en el servidor (Tareas 8.4 y 8.17): los datos con los que se hace la foto del día. Solo servidor.
 //
-// La foto del día (jugador, su carrera con equipos, sus pistas y a quién se puede decir) la guarda `game-days.ts` en
-// `game_days`, como Adivina el jugador: la misma para todos durante todo el día aunque el job diario de las 11:30
-// cambie la temporada en curso, y sin repetir jugador en `REPEAT_DAYS` días. Las partidas, en `game_runs`
-// (`game-runs.ts`, compartido con los otros dos retos).
-import {
-  buildPuzzle,
-  HONOUR_AWARDS,
-  honoursOf,
-  isCarreraRun,
-  isDayPuzzle,
-  newRun,
-  playRun,
-  REPEAT_DAYS,
-  runScore,
-  viewRun,
-  type CarreraRun,
-  type DayPuzzle,
-  type Move,
-  type MoveError,
-  type PlayerRow,
-  type PuzzleData,
-  type RunView,
-  type SeasonRow,
-  type TeamInfo,
-} from "./carrera";
-import { createDayStore } from "./game-days";
-import { withReceipt } from "./game-receipt";
-import { createRunStore } from "./game-runs";
+// Desde la Tarea 8.17 la Carrera solo se juega en el Reto: su foto del día (jugador, su carrera con equipos, sus pistas
+// y a quién se puede decir) la hace y la guarda `reto-server.ts` con `buildPuzzle` de `carrera.ts`.
+import { HONOUR_AWARDS, honoursOf, type PlayerRow, type PuzzleData, type SeasonRow, type TeamInfo } from "./carrera";
 import { getTeams, selectPages } from "./queries";
 import { getSupabase, type Player, type PlayerContract } from "./supabase";
 
-const GAME = "carrera";
-
-// ---------------------------------------------------------------------------------------------------------
-// Foto del día
-
-async function loadData(): Promise<PuzzleData> {
+/** Jugadores (leyendas incluidas), sus temporadas, quién es una figura, su palmarés y los equipos. */
+export async function loadCarreraData(): Promise<PuzzleData> {
   type PlayerDb = Pick<Player, "id" | "full_name" | "is_active" | "team_id" | "position" | "height" | "country" | "draft_year" | "draft_number">;
   type SeasonDb = {
     player_id: number;
@@ -118,62 +89,4 @@ async function loadData(): Promise<PuzzleData> {
     // Solo la abreviatura: nunca la clasificación que lleva cada equipo
     teams: new Map<number, TeamInfo>(teams.map((t) => [t.id, { abbr: t.abbreviation }])),
   };
-}
-
-/** La foto de un día (el de hoy, o el de una partida empezada antes de las 7:00). */
-export const getPuzzle = createDayStore<DayPuzzle, PuzzleData>(GAME, {
-  isPuzzle: isDayPuzzle,
-  repeatDays: REPEAT_DAYS,
-  load: loadData,
-  build: buildPuzzle,
-});
-
-// ---------------------------------------------------------------------------------------------------------
-// Partidas (`game-runs.ts`, compartido con ¿Más o menos? y Adivina el jugador)
-
-const runs = createRunStore<CarreraRun>(GAME, {
-  isState: isCarreraRun,
-  score: (state) => {
-    const { points, finished } = runScore(state);
-    return { score: points, totalMs: 0, finished };
-  },
-});
-
-export type StoredView = { run: string; view: RunView; puzzle: DayPuzzle };
-
-/** Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5); con la cuenta si se empezó con sesión (8.6). */
-const signed = (run: string, view: RunView): RunView =>
-  view.summary ? { ...view, summary: withReceipt(view.summary, { run, game: GAME, day: view.day, user: runs.userOf(run) }) } : view;
-
-/** Una partida guardada con lo que se ve de ella; null si ya no existe. */
-export async function getRun(id: string): Promise<StoredView | null> {
-  const state = await runs.get(id);
-  if (!state) return null;
-  const puzzle = await getPuzzle(state.day);
-  return { run: id, view: signed(id, viewRun(state, puzzle)), puzzle };
-}
-
-export type MoveResult = StoredView | { error: MoveError | "not-found" | "conflict" };
-
-/**
- * Jugada `index` (decir un jugador o ver los equipos). Sin partida (`run` null), la empieza con la foto de `day`, que
- * tiene que ser la de hoy: el jugador cambia a las 7:00 y quien tenía la página abierta desde antes ve la carrera de ayer.
- */
-export async function move(run: string | null, day: string, index: number, value: Move, user: string | null = null): Promise<MoveResult> {
-  let id = run;
-  if (id === null) {
-    if (index !== 0) return { error: "not-found" };
-    const puzzle = await getPuzzle(day);
-    const created = await runs.create(newRun(puzzle), user);
-    id = created.id;
-    // Con sesión, la de hoy de esta cuenta (empezada en otro dispositivo, Tarea 8.6): se sigue en ella, sin esta jugada
-    if (created.existing) return (await getRun(id)) ?? { error: "not-found" };
-  }
-  // Solo hace falta su día: si la memoria va por detrás, `play` la pone al día
-  const state = await runs.get(id, { fresh: false });
-  if (!state) return { error: "not-found" };
-  const puzzle = await getPuzzle(state.day);
-  const result = await runs.play(id, (s) => playRun(s, puzzle, index, value));
-  if ("error" in result) return result;
-  return { run: id, view: signed(id, result.outcome), puzzle };
 }

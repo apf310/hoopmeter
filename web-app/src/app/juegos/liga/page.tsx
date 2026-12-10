@@ -1,26 +1,10 @@
-import type { Metadata } from "next";
-import { LeagueScreen } from "@/components/juegos/LeagueScreen";
-import { pageMetadata } from "@/lib/seo";
-
-export const metadata: Metadata = {
-  ...pageMetadata({
-    title: "Liga privada",
-    description: "Te han invitado a una liga privada de los retos diarios de baloncesto de Hoopmeter.",
-    path: "/juegos/liga",
-  }),
-  // Cada liga es de quien tiene el enlace: nada que buscar en Google
-  robots: { index: false, follow: false },
-};
+import { redirect } from "next/navigation";
 
 /**
- * Una liga privada (Tarea 8.6): `/juegos/liga#CODIGO`. El código va detrás de "#", así que nunca llega al servidor ni a la
- * analítica; la página es la misma para todas y lo lee el navegador.
+ * Tarea 8.18: las ligas privadas y abiertas ya no están en la app (su código vuelve del historial de git cuando toque y
+ * sus tablas siguen en la base de datos). Esta dirección (y los enlaces de invitación, `/juegos/liga#CODIGO`) lleva a
+ * Juegos (temporal: 307).
  */
-export default function LeaguePage() {
-  return (
-    // El fondo y el ancho de la pantalla los pone `juegos/layout.tsx` (rediseño arcade)
-    <>
-      <LeagueScreen />
-    </>
-  );
+export default function RetiredPage() {
+  redirect("/juegos");
 }

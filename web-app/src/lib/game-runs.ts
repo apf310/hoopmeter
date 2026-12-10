@@ -42,12 +42,16 @@ type Entry<S> = { state: S; at: number; shared: boolean; user: string | null };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Almacén de las partidas de un reto. `step` = jugadas ya hechas (las respuestas del estado); `score` = lo que se
- * guarda en sus columnas (puntos, tiempo y si ha acabado).
+ * Almacén de las partidas de un reto. `step` = jugadas ya hechas (por defecto, las respuestas del estado; el Reto las
+ * lleva dentro de la partida de su juego); `score` = lo que se guarda en sus columnas (puntos, tiempo y si ha acabado).
  */
-export function createRunStore<S extends { day: string; answers: unknown[] }>(
+export function createRunStore<S extends { day: string }>(
   game: RunGame,
-  { isState, score }: { isState: (value: unknown) => value is S; score: (state: S) => RunScore }
+  {
+    isState,
+    score,
+    step = (state) => (state as S & { answers: unknown[] }).answers.length,
+  }: { isState: (value: unknown) => value is S; score: (state: S) => RunScore; step?: (state: S) => number }
 ) {
   const memory = new Map<string, Entry<S>>();
 
@@ -170,7 +174,7 @@ export function createRunStore<S extends { day: string; answers: unknown[] }>(
         remember(id, result.state, false, entry.user);
         return { outcome: result.outcome };
       }
-      if (await advance(id, entry.state.answers.length, result.state, entry.user)) return { outcome: result.outcome };
+      if (await advance(id, step(entry.state), result.state, entry.user)) return { outcome: result.outcome };
 
       // Otra petición hizo esta jugada a la vez: vale la primera
       const winner = await loadShared(id);

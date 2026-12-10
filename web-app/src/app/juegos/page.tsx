@@ -5,7 +5,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata: Metadata = pageMetadata({
   title: "Juegos NBA: el Reto diario de baloncesto",
   description:
-    "Cada día, un jugador de la NBA para todos: adivínalo por su radar o su mapa de tiro, suma puntos y sube de liga, de Barrio a GOAT. Y tus ligas con amigos.",
+    "Cada día, un juego de la NBA igual para todos: radar, mapa de tiro, Carrera oculta, ¿Más o menos? o 3×3. Suma puntos, sube de liga, de Barrio a GOAT, y compite en el ranking.",
   path: "/juegos",
 });
 

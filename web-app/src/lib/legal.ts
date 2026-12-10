@@ -7,7 +7,6 @@ import { FAVORITES_COOKIE, FAVORITES_STORAGE_KEY } from "./favorites.ts";
 import { GAMES_STORAGE_KEY } from "./games.ts";
 import { PASSPORT_STORAGE_KEY } from "./pasaporte.ts";
 import { PUSH_STORAGE_KEY } from "./push.ts";
-import { LEAGUE_INVITE_KEY } from "./ranking.ts";
 import { RECENT_SEARCH_KEY } from "./search.ts";
 import { DEFERRED_POSITION_PREFIX } from "./deferred-position.ts";
 import { SPOILER_STORAGE_KEY } from "./spoilers.ts";
@@ -22,7 +21,7 @@ export const LEGAL = {
 } as const;
 
 /** Fecha de la última versión de los textos (ISO). */
-export const LEGAL_UPDATED = "2026-12-03";
+export const LEGAL_UPDATED = "2026-12-10";
 
 export const LEGAL_PAGES = [
   { href: "/acerca", label: "Acerca de" },
@@ -87,7 +86,7 @@ export const DEVICE_DATA: readonly DeviceItem[] = [
   {
     key: GAMES_STORAGE_KEY,
     where: "localStorage",
-    what: "Tus resultados de los juegos de cada día (de ellos salen tus puntos y tu liga; con el recibo que firma el servidor para pasarlos a tu cuenta), tu racha, tu récord del modo infinito y el número de tus partidas de hoy (el Reto, Carrera oculta y el 3×3), para seguirlas al volver. Con cuenta, mandan los resultados de la cuenta.",
+    what: "Tus resultados de los juegos de cada día (de ellos salen tus puntos y tu liga; con el recibo que firma el servidor para pasarlos a tu cuenta), tu racha y el número de tu partida del Reto de hoy, para seguirla al volver. Con cuenta, mandan los resultados de la cuenta.",
     lasts: "Hasta que borres los datos.",
     clearable: true,
   },
@@ -111,13 +110,6 @@ export const DEVICE_DATA: readonly DeviceItem[] = [
     what: "Un código de un solo uso mientras entras con Google, para que nadie más pueda usar la vuelta de Google.",
     lasts: "Hasta acabar de entrar (unos segundos).",
     clearable: true,
-  },
-  {
-    key: LEAGUE_INVITE_KEY,
-    where: "sessionStorage",
-    what: "Solo si abres la invitación a una liga sin haber entrado en tu cuenta: su código, para llevarte a ella al volver de Google.",
-    lasts: "Hasta entrar en la liga o cerrar la pestaña o la app.",
-    clearable: false,
   },
   {
     key: PUSH_STORAGE_KEY,

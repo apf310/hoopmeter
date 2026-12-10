@@ -8,6 +8,10 @@
 --   Parqué     semana     el campeón de la semana de cada liga privada de 5 o más (también las abiertas)
 --   Espiral    temporada  el podio del ranking general (puntos del Reto; la de oro, una sola en todo Hoopmeter) y el
 --                         campeón de la temporada de cada liga con amigos de 5 o más
+--
+-- Tarea 8.18: fuera de la app las ligas privadas y abiertas: **el Parqué y la Espiral de liga ya no se reparten** (los ya
+-- ganados se quedan). La Espiral del general, la cancha, Fundador y Constancia, igual. El podio, como el ranking: a
+-- igualdad de puntos, quien llegó antes a ellos (`reto_seasons.updated_at`).
 --   Cancha     liga       el diorama de una liga del Reto, la primera vez que llegas a ella en cada temporada (la da la
 --                         web al apuntar el resultado: `keepLigaPrizes`)
 --   Fundador   lanzamiento las 500 primeras cuentas, numeradas por orden de alta
@@ -188,13 +192,13 @@ begin
         return 0;
     end if;
 
-    -- El general: como `ranking_puntos` (puntos y, a igualdad, el alias)
+    -- El general: como `ranking_puntos` (puntos y, a igualdad, quien llegó antes a ellos: Tarea 8.18)
     for v_winner in
-        select s.user_id, s.points, a.alias, row_number() over (order by s.points desc, a.alias_key asc) as place
+        select s.user_id, s.points, a.alias, row_number() over (order by s.points desc, s.updated_at asc, a.alias_key asc) as place
           from public.reto_seasons s
           join public.accounts a on a.user_id = s.user_id
          where s.season = p_season and s.points > 0 and a.created_at <= v_eligible
-         order by s.points desc, a.alias_key asc
+         order by s.points desc, s.updated_at asc, a.alias_key asc
          limit greatest(p_places, 0)
     loop
         insert into public.prizes (user_id, piece, period, place, alias, points, data)
@@ -284,20 +288,20 @@ begin
         return jsonb_build_object('status', 'busy');
     end if;
 
-    -- Semanas de lunes a domingo ya acabadas: el Parqué de cada liga (con amigos o abierta)
-    for v_week in
-        select w::date from generate_series(date_trunc('week', (v_closed - 27)::timestamp), date_trunc('week', v_closed::timestamp), interval '7 days') w
-    loop
-        continue when v_week < c_start or v_week + 6 > v_closed;
-        v_n := private.prize_award_period('parque', v_week::text, v_week, v_week + 6, 0, null, array['amigos', 'abierta']);
-        if v_n > 0 then v_given := v_given || jsonb_build_object('parque ' || v_week, v_n); end if;
-    end loop;
+    -- Tarea 8.18: el Parqué (el campeón de la semana de cada liga) ya no se reparte: fuera de la app las ligas. Para volver
+    -- a darlo, este bucle con `c_start` = el lunes en que vuelvan:
+    --   for v_week in select w::date from generate_series(date_trunc('week', (v_closed - 27)::timestamp),
+    --                                                     date_trunc('week', v_closed::timestamp), interval '7 days') w loop
+    --       continue when v_week < c_start or v_week + 6 > v_closed;
+    --       v_n := private.prize_award_period('parque', v_week::text, v_week, v_week + 6, 0, null, array['amigos', 'abierta']);
+    --       if v_n > 0 then v_given := v_given || jsonb_build_object('parque ' || v_week, v_n); end if;
+    --   end loop;
 
     -- La temporada va del 1 de octubre al 30 de septiembre (la del Reto): la última que ha acabado del todo. El podio del
-    -- general y el campeón de cada liga con amigos (las abiertas son de un mes)
+    -- general (Tarea 8.18: ya no el campeón de cada liga con amigos, `array[]`)
     v_season := extract(year from v_closed + 1)::integer - case when extract(month from v_closed + 1) >= 10 then 1 else 2 end;
     if v_season >= 2026 and make_date(v_season + 1, 9, 30) <= v_closed then
-        v_n := private.prize_award_period('espiral', v_season::text, make_date(v_season, 10, 1), make_date(v_season + 1, 9, 30), 3, v_season, array['amigos']);
+        v_n := private.prize_award_period('espiral', v_season::text, make_date(v_season, 10, 1), make_date(v_season + 1, 9, 30), 3, v_season, array[]::text[]);
         if v_n > 0 then v_given := v_given || jsonb_build_object('espiral ' || v_season, v_n); end if;
     end if;
 

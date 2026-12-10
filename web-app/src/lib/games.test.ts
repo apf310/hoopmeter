@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  addEndless,
   addResult,
   addRun,
   challengeDay,
@@ -132,16 +131,10 @@ describe("resultados guardados", () => {
     assert.deepEqual(parseProgress(serializeProgress(progress)), progress);
   });
 
-  it("récord del modo infinito: solo sube, se guarda con lo demás y no se fía de lo guardado", () => {
-    const one = addResult(addEndless(EMPTY_PROGRESS, 12), result("2026-11-26", "mas-o-menos", 7));
-    assert.equal(one.endless, 12);
-    assert.equal(addEndless(one, 9), one);
-    assert.equal(addEndless(one, 2.5), one);
-    assert.equal(addEndless(one, 20).endless, 20);
-    assert.deepEqual(parseProgress(serializeProgress(one)), one);
-    assert.equal(parseProgress('{"results": [], "endless": -3}').endless, 0);
-    assert.equal(parseProgress('{"results": [], "endless": 1e9}').endless, 0);
-    assert.equal(parseProgress('{"results": []}').endless, 0);
+  it("el récord del modo infinito de antes (fuera en la Tarea 8.17) se ignora y no se vuelve a escribir", () => {
+    const progress = parseProgress('{"results": [], "endless": 12}');
+    assert.deepEqual(progress, EMPTY_PROGRESS);
+    assert.ok(!serializeProgress(progress).includes("endless"));
   });
 
   it("partida de hoy (Adivina): solo el número, una por reto, y no se fía de lo guardado", () => {

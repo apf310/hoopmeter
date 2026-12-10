@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Lock, Trophy, X } from "lucide-react";
 import { useModalDialog } from "@/lib/dialogs";
-import { formatPoints, LIGAS, ligaOf, SHOTS } from "@/lib/reto";
+import { formatPoints, gridPoints, LAST_GUESS_POINTS, LIGAS, ligaOf, masPoints, MAX_RETO_POINTS, MIN_SCORING_HITS } from "@/lib/reto";
 import { cn } from "@/lib/utils";
 import { arcadePanel, toneStyle } from "../arcade/ui";
 import { BallIcon, LigaArt, LigaShield } from "./LigaArt";
@@ -191,9 +191,9 @@ export function LeagueRoad({ points, onClose }: { points: number | null; onClose
 
       <div className="grid gap-2 px-4 py-4 text-sm leading-relaxed text-slate-300 md:px-6">
         <p>
-          <strong className="font-semibold text-white">Acertar</strong> suma lo que valga el jugador por su media:{" "}
-          {SHOTS.libre.points} si tiene 80 o más, {SHOTS.dos.points} de 60 a 79 y {SHOTS.triple.points} por debajo de 60. Lo sabrás al acabar, nunca
-          antes. Cada pista que necesitas, un punto menos.
+          <strong className="font-semibold text-white">Acertar</strong> suma de +{LAST_GUESS_POINTS} a +{MAX_RETO_POINTS}. ¿Quién es? (radar, mapa de tiro y
+          Carrera oculta): +{MAX_RETO_POINTS} a la primera y 2 menos por intento. ¿Más o menos?: con {MIN_SCORING_HITS} aciertos, +{masPoints(MIN_SCORING_HITS)}, y 2
+          más por acierto. 3×3: con {MIN_SCORING_HITS} casillas, +{gridPoints(MIN_SCORING_HITS)}, y 2 más por casilla. Con menos, es fallo.
         </p>
         <p>
           <strong className="font-semibold text-white">Fallar</strong> resta lo que marque tu liga. Profesional tiene candado y cada 1 de octubre

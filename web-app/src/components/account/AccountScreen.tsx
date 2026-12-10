@@ -144,9 +144,9 @@ function SignedOut({ notice, back }: { notice?: string; back: string | null }) {
           Marca un equipo en el móvil y la portada del ordenador ya sale con sus partidos primero. Los partidos que has visto
           no se pierden al cambiar de móvil.
         </Benefit>
-        <Benefit icon={Medal} title="Ranking y ligas">
-          Con tu alias, compite con todo Hoopmeter, gana piezas únicas con tu alias grabado y crea ligas con tus amigos. Cuenta
-          lo que juegues con la sesión abierta.
+        <Benefit icon={Medal} title="Ranking y premios">
+          Con tu alias, compite con todo Hoopmeter en el ranking del Reto y gana piezas únicas con tu alias grabado. Cuenta lo
+          que juegues con la sesión abierta.
         </Benefit>
       </section>
       <section className="border-b border-slate-800 px-4 py-5 md:px-8">
@@ -261,7 +261,7 @@ function ChooseAlias({ email }: { email: string | null }) {
               setError(null);
             }}
             problem={check.ok ? null : check.message}
-            hint="Es lo único tuyo que verá la gente (en el ranking y en tus ligas). Puedes cambiarlo una vez por semana."
+            hint="Es lo único tuyo que verá la gente (en el ranking). Puedes cambiarlo una vez por semana."
           />
           <label className="mt-3 flex max-w-md cursor-pointer items-start gap-3 text-sm text-slate-200">
             <input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-orange-500" />
@@ -506,8 +506,8 @@ function DeleteSection() {
     <section className="border-b border-slate-800 px-4 py-5 md:px-8">
       <h2 className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-300">Borrar la cuenta</h2>
       <p className="mt-2 max-w-2xl text-sm text-slate-300">
-        Se borran para siempre tu alias y lo de la cuenta (resultados, puntos, premios, pasaporte, Porra, Quinteto y
-        favoritos), sales de tus ligas y se borra lo que nos dio Google (tu email). No se puede deshacer. Lo de este dispositivo se queda hasta que lo borres en{" "}
+        Se borran para siempre tu alias y todo lo de la cuenta (resultados, puntos, premios, pasaporte y favoritos) y lo que
+        nos dio Google (tu email). No se puede deshacer. Lo de este dispositivo se queda hasta que lo borres en{" "}
         <Link href="/privacidad#borrar" className="text-orange-400 hover:underline">
           Privacidad
         </Link>

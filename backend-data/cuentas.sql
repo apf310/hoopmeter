@@ -15,7 +15,8 @@
 -- antes de que cierre su día (lo decide la web con el recibo: `countsForRanking`). El ELO de cada cuenta lo calcula la
 -- web con los resultados de aquí y lo guarda con `account_set_elo` (para enseñar la división de cada uno en el ranking).
 -- Tarea 8.13: el Reto del día ('reto') y `accounts.elo` guarda ya los **puntos del Reto** de la temporada (no un ELO): con
--- ellos se ordena el ranking general (`ranking_puntos`, ranking.sql) y se enseña la liga de cada uno.
+-- ellos se ordena el ranking general (`ranking_puntos`, ranking.sql) y se enseña la liga de cada uno. Tarea 8.18:
+-- `accounts.elo_at` = cuándo cambiaron por última vez; a igualdad de puntos, va delante quien llegó antes a ellos.
 --
 -- Borrar la cuenta (`account_delete`) borra el usuario de Auth y, con él, todo lo suyo (también sus piezas, Tarea 8.7).
 -- Quien entra con Google y no llega a elegir alias no tiene cuenta: lo que dio Google se borra a los 7 días.
@@ -31,6 +32,7 @@ create table if not exists public.accounts (
     favorites_at     bigint not null default 0,      -- ms del dispositivo que los cambió: gana el cambio más reciente
     elo              integer not null default 0,     -- ELO tras su último reto (Tarea 8.6, `eloOf` en lib/elo.ts)…
     elo_season       integer,                        -- …y la temporada de ese reto (la web aplica el reinicio de octubre)
+    elo_at           timestamptz not null default now(),  -- cuándo cambiaron por última vez (desempate del ranking, Tarea 8.18)
     seal             text,                           -- su mejor pieza, junto al alias en el ranking (Tarea 8.7, premios.sql)
     showcase         uuid[],                         -- las 3 piezas de su perfil público (null = sus 3 mejores)
     created_at       timestamptz not null default now(),
@@ -61,6 +63,17 @@ alter table public.account_results add column if not exists ranked boolean not n
 -- Tarea 8.7
 alter table public.accounts add column if not exists seal text;
 alter table public.accounts add column if not exists showcase uuid[];
+-- Tarea 8.18: cuándo llegó cada uno a sus puntos (para las cuentas de antes: su último resultado del Reto o, sin él, su alta)
+do $$
+begin
+    if not exists (select 1 from information_schema.columns
+                    where table_schema = 'public' and table_name = 'accounts' and column_name = 'elo_at') then
+        alter table public.accounts add column elo_at timestamptz not null default now();
+        update public.accounts a
+           set elo_at = coalesce((select max(r.claimed_at) from public.account_results r where r.user_id = a.user_id and r.game = 'reto'), a.created_at);
+    end if;
+end;
+$$;
 -- Tareas 8.10 y 8.11: el 3×3 y Tiro Ciego; Tarea 8.13: el Reto
 alter table public.account_results drop constraint if exists account_results_game_check;
 alter table public.account_results add constraint account_results_game_check check (game in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro'));
@@ -241,7 +254,8 @@ begin
 end;
 $$;
 
--- Los puntos del Reto de la cuenta (Tarea 8.13; antes, el ELO de la 8.6), calculados por la web con sus resultados
+-- Los puntos del Reto de la cuenta (Tarea 8.13; antes, el ELO de la 8.6), calculados por la web con sus resultados. Si
+-- cambian, `elo_at` = ahora (Tarea 8.18: a igualdad de puntos, va delante quien llegó antes); si son los mismos, nada.
 create or replace function public.account_set_elo(p_secret text, p_user uuid, p_elo integer, p_season integer) returns void
 language plpgsql
 security definer
@@ -252,7 +266,9 @@ begin
     if p_elo is null or p_elo < 0 or p_elo > 100000 or (p_season is not null and (p_season < 2000 or p_season > 3000)) then
         raise exception 'ELO no válido';
     end if;
-    update public.accounts set elo = p_elo, elo_season = p_season where user_id = p_user;
+    update public.accounts
+       set elo = p_elo, elo_season = p_season, elo_at = now()
+     where user_id = p_user and (elo is distinct from p_elo or elo_season is distinct from p_season);
 end;
 $$;
 

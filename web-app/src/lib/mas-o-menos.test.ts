@@ -11,8 +11,6 @@ import {
   currentQuestion,
   DAILY_PLAN,
   DAILY_QUESTIONS,
-  endlessBatch,
-  endlessLevel,
   formatSeconds,
   formatValue,
   GRACE_MS,
@@ -252,15 +250,6 @@ describe("isRunState", () => {
     assert.equal(isRunState({ ...state, v: 2 }), false);
     assert.equal(isRunState({ ...state, questions: [] }), false);
     assert.equal(isRunState({ ...state, questions: [{ ...state.questions[0], category: "triples" }] }), false);
-  });
-});
-
-describe("modo infinito", () => {
-  it("empieza fácil y se pone difícil", () => {
-    assert.deepEqual([0, 4, 5, 14, 15, 99].map(endlessLevel), ["facil", "facil", "media", "media", "dificil", "dificil"]);
-    const batch = endlessBatch(POOL, 10, 10, seededRng(5));
-    assert.deepEqual(batch.map((q) => q.level), [...Array(5).fill("media"), ...Array(5).fill("dificil")]);
-    assert.ok(batch.every((q) => levelOf(q.category, q.a.value, q.b.value) === q.level));
   });
 });
 

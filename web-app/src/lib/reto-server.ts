@@ -1,19 +1,41 @@
-// El Reto en el servidor (Tarea 8.13): la foto del día y las partidas. Solo servidor.
+// El Reto en el servidor (Tareas 8.13 y 8.17): el juego del día, su foto y las partidas. Solo servidor.
 //
-// La foto (jugador, lo que vale, su radar o su mapa de tiro y a quién se puede decir) la guarda `game-days.ts` en
-// `game_days` con el id "reto": la misma para todos durante todo el día y sin repetir jugador en `REPEAT_DAYS` días.
-// Lo que vale cada día sale de una mezcla semanal barajada con la clave del servidor (`weekShots`): leyendo el código no
-// se puede saber. Todo es de esta temporada: el radar del job diario y los tiros **sin la última jornada empezada**
-// (`player_game_shots`, `backend-data/tiro.sql`), así que nada dice cómo fue el partido de anoche.
+// Cada día, antes de nada, se decide el juego (`retoGameOrder`: al azar con la clave del servidor y sin el de ayer) y
+// después, con él, el jugador o el tablero: el juego nunca depende de ellos. Si el que toca no se puede hacer (sin tiros
+// cargados, sin datos), el siguiente del orden. La foto (juego, jugador y todo lo que hace falta para jugar) la guarda
+// `game-days.ts` en `game_days` con el id "reto": la misma para todos durante todo el día y sin repetir jugador en
+// `REPEAT_DAYS` días (en cualquiera de los juegos de adivinar). El 3×3 copia el tablero del día de `cuadricula-store.ts`
+// (así lo puesto en cada casilla, la rareza, es de ese tablero). Todo lo de esta temporada sale del job diario y los
+// tiros **sin la última jornada empezada** (`player_game_shots`, `backend-data/tiro.sql`): nada dice cómo fue anoche.
+import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { hasRadar, radarPuzzleFor, radarSeason, seededRng, seedOf, type SuspectRow, type TeamInfo as RadarTeam } from "./adivina";
+import { hasRadar, radarPuzzleFor, radarSeason, type Rng, type SuspectRow, type TeamInfo as RadarTeam } from "./adivina";
+import { buildPuzzle as carreraPuzzleFor, type PuzzleData as CarreraData } from "./carrera";
+import { loadCarreraData } from "./carrera-store";
+import { addCount, getCounts, getPuzzle as getGridPuzzle } from "./cuadricula-store";
 import { createDayStore } from "./game-days";
-import { seasonOf } from "./game-day";
+import { addDays, seasonOf } from "./game-day";
 import { withReceipt } from "./game-receipt";
 import { callGameDb, createRunStore, gameSecret } from "./game-runs";
+import { buildQuestions, DAILY_PLAN, seededRng as masRng } from "./mas-o-menos";
+import { getPool } from "./mas-o-menos-store";
 import { getLastStartedDay, getTeams, selectPages } from "./queries";
-import { formatOfDay, mondayOf, REPEAT_DAYS, retoCandidates, RETO_ID, SHOT_ORDER, shotOfDay, shotOfMedia, type PoolRow, type RetoFormat, type ShotId } from "./reto";
-import { guessReto, isRetoDay, isRetoRun, newRetoRun, retoScore, viewReto, type GuessError, type RetoDay, type RetoRun, type RetoView } from "./reto-game";
+import { isRetoGame, REPEAT_DAYS, retoCandidates, retoGameOrder, RETO_ID, type PoolRow, type RetoGame } from "./reto";
+import {
+  isRetoDay,
+  isRetoRun,
+  matchesDay,
+  newRetoRun,
+  playReto,
+  resumeReto,
+  retoScore,
+  viewReto,
+  type RetoDay,
+  type RetoMove,
+  type RetoMoveError,
+  type RetoRun,
+  type RetoView,
+} from "./reto-game";
 import { getSupabase, type ContractSource, type Player, type PlayerContract } from "./supabase";
 import { buildPuzzle as tiroPuzzleFor, buildShotMap, type ShotTuple, type TeamInfo as TiroTeam, type TiroRow } from "./tiro-ciego";
 
@@ -73,9 +95,10 @@ async function playerShots(player: number, season: string, before: string | null
 
 type Row = SuspectRow & { salaryApprox: boolean };
 
-type DayData = { rows: Row[]; teams: Awaited<ReturnType<typeof getTeams>> };
+type GuessData = { rows: Row[]; teams: Awaited<ReturnType<typeof getTeams>> };
 
-async function loadData(): Promise<DayData> {
+/** Los jugadores en activo con su radar y su contrato (radar y mapa de tiro). */
+async function loadGuessData(): Promise<GuessData> {
   type PlayerRow = Pick<Player, "id" | "full_name" | "position" | "height" | "birth_date" | "team_id"> & { radar_attributes: SuspectRow["radar"] | null };
   type Contract = Pick<PlayerContract, "player_id" | "salary_current" | "status"> & { source: ContractSource | null };
   const supabase = getSupabase();
@@ -118,25 +141,16 @@ async function loadData(): Promise<DayData> {
 
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
-/** El rng de la semana de un día: con la clave del servidor (sin ella, en local, solo con el lunes). */
-const weekRng = (day: string) => seededRng(seedOf(`${RETO_ID}:semana:${mondayOf(day)}:${gameSecret() ?? ""}`));
+/** Los datos de cada juego, solo si hace falta (la foto del día se hace con uno). */
+type Lazy = { guess: () => Promise<GuessData>; carrera: () => Promise<CarreraData> };
 
-/**
- * La foto del día con el formato que toca. Si un día de mapa no se puede hacer (sin tiros cargados o sin nadie con tiros
- * suficientes), ese día va por radar: depende de los datos, nunca del jugador, así que no da pistas de lo que vale.
- */
-async function buildDay(data: DayData, day: string, recent: ReadonlySet<number>, rng: () => number): Promise<RetoDay | null> {
-  if (formatOfDay(day) === "radar") return buildFor("radar", data, day, recent, rng);
-  try {
-    const tiro = await buildFor("tiro", data, day, recent, rng);
-    if (tiro) return tiro;
-  } catch (error) {
-    console.error("[juegos/reto] sin mapa de tiro hoy:", error instanceof Error ? error.message : error);
-  }
-  return buildFor("radar", data, day, recent, rng);
+function lazy<T>(load: () => Promise<T>): () => Promise<T> {
+  let value: Promise<T> | null = null;
+  return () => (value ??= load());
 }
 
-async function buildFor(format: RetoFormat, data: DayData, day: string, recent: ReadonlySet<number>, rng: () => number): Promise<RetoDay | null> {
+/** El jugador del día por su radar o su mapa de tiro: con media y 10 partidos o más esta temporada. */
+async function buildGuess(format: "radar" | "tiro", data: GuessData, day: string, recent: ReadonlySet<number>, rng: Rng): Promise<RetoDay | null> {
   const season = radarSeason(data.rows);
   if (!season) return null;
   const radarTeams = new Map<number, RadarTeam>(
@@ -158,38 +172,87 @@ async function buildFor(format: RetoFormat, data: DayData, day: string, recent: 
     if (format === "radar" && !hasRadar(row)) return [];
     return [{ id: row.id, media, games, shots: counts.get(row.id) ?? 0, row }];
   });
-
-  // El tiro del día por la mezcla de la semana; si no hubiera nadie de ese tiro (al empezar la temporada), el siguiente
-  const planned = shotOfDay(day, weekRng(day));
-  const order: ShotId[] = [planned, ...SHOT_ORDER.filter((s) => s !== planned)];
-  let candidates: (PoolRow & { row: Row })[] = [];
-  for (const shot of order) {
-    candidates = retoCandidates(pool, shot, format, recent);
-    if (candidates.length > 0) break;
-  }
+  const candidates = retoCandidates(pool, format, recent);
   if (candidates.length === 0) return null;
   const pick = candidates[Math.floor(rng() * candidates.length)];
-  const media = Math.round(pick.media!);
-  // Lo que vale lo pone su media (aunque haya salido de otro tiro de la mezcla)
-  const shot = shotOfMedia(media);
 
   if (format === "radar") {
-    return { v: 1, day, target: pick.id, shot, media, format, radar: radarPuzzleFor(pick.row, data.rows, radarTeams, day, season) };
+    return { v: 2, day, target: pick.id, game: "radar", radar: radarPuzzleFor(pick.row, data.rows, radarTeams, day, season) };
   }
   const { shots, games, through } = await playerShots(pick.id, season, before);
   const tiroRows: TiroRow[] = data.rows.map((r) => ({ ...r, radar: r.radar }));
   const target = tiroRows.find((r) => r.id === pick.id)!;
   const tiro = tiroPuzzleFor(target, buildShotMap(shots, season, current ? through : null, games), tiroRows, tiroTeams, day);
-  return tiro ? { v: 1, day, target: pick.id, shot, media, format, tiro } : null;
+  return tiro ? { v: 2, day, target: pick.id, game: "tiro", tiro } : null;
 }
 
-/** La foto de un día (el de hoy, o el de una partida empezada antes de las 7:00). */
-export const getRetoDay = createDayStore<RetoDay, DayData>(RETO_ID, {
+/** La foto de un juego; null si hoy no se puede hacer (sin datos, sin tiros cargados). */
+async function buildFor(game: RetoGame, data: Lazy, day: string, recent: ReadonlySet<number>, rng: Rng): Promise<RetoDay | null> {
+  switch (game) {
+    case "radar":
+    case "tiro":
+      return buildGuess(game, await data.guess(), day, recent, rng);
+    case "carrera": {
+      // Mitad leyendas y mitad figuras en activo, como la Carrera oculta de siempre (Tarea 8.4)
+      const carrera = carreraPuzzleFor(await data.carrera(), day, recent, rng);
+      return carrera ? { v: 2, day, target: carrera.target, game: "carrera", carrera } : null;
+    }
+    case "3x3":
+      return { v: 2, day, target: 0, game: "3x3", grid: await getGridPuzzle(day) };
+    case "mas-o-menos":
+      // Las preguntas son de cada partida: aquí solo se comprueba que hoy salen
+      buildQuestions(await getPool(), DAILY_PLAN, masRng(1));
+      return { v: 2, day, target: 0, game: "mas-o-menos" };
+  }
+}
+
+/** Los juegos de los últimos días que ha visto esta instancia (sin la base de datos, para no repetir el de ayer). */
+const knownGames = new Map<string, RetoGame>();
+
+/** El juego de ayer: de su foto guardada (o de esta instancia sin la base de datos); null si ayer no hubo Reto. */
+async function previousGame(day: string): Promise<RetoGame | null> {
+  const yesterday = addDays(day, -1);
+  const key = gameSecret();
+  if (key) {
+    try {
+      const stored = (await callGameDb("game_day_get", { p_secret: key, p_game: RETO_ID, p_day: yesterday })) as { game?: unknown; format?: unknown } | null;
+      // Las fotos de la Tarea 8.13 llevaban el formato (radar o tiro)
+      const game = stored?.game ?? stored?.format;
+      if (isRetoGame(game)) return game;
+    } catch (error) {
+      console.error("[juegos/reto] juego de ayer no leído:", error instanceof Error ? error.message : error);
+    }
+  }
+  return knownGames.get(yesterday) ?? null;
+}
+
+/** Primero el juego (sin mirar a nadie) y después, con él, el jugador o el tablero. */
+async function buildDay(data: Lazy, day: string, recent: ReadonlySet<number>, rng: Rng): Promise<RetoDay | null> {
+  for (const game of retoGameOrder(rng, await previousGame(day))) {
+    try {
+      const photo = await buildFor(game, data, day, recent, rng);
+      if (photo) return photo;
+    } catch (error) {
+      console.error(`[juegos/reto] hoy no hay ${game}:`, error instanceof Error ? error.message : error);
+    }
+  }
+  return null;
+}
+
+const dayStore = createDayStore<RetoDay, Lazy>(RETO_ID, {
   isPuzzle: isRetoDay,
   repeatDays: REPEAT_DAYS,
-  load: loadData,
+  load: async () => ({ guess: lazy(loadGuessData), carrera: lazy(loadCarreraData) }),
   build: buildDay,
 });
+
+/** La foto de un día (el de hoy, o el de una partida empezada antes de las 7:00). */
+export async function getRetoDay(day: string): Promise<RetoDay> {
+  const photo = await dayStore(day);
+  knownGames.set(day, photo.game);
+  while (knownGames.size > 4) knownGames.delete(knownGames.keys().next().value!);
+  return photo;
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Partidas (`game-runs.ts`, compartido con los demás retos)
@@ -197,9 +260,10 @@ export const getRetoDay = createDayStore<RetoDay, DayData>(RETO_ID, {
 const runs = createRunStore<RetoRun>(RETO_ID, {
   isState: isRetoRun,
   score: (state) => {
-    const { points, finished } = retoScore(state);
-    return { score: points, totalMs: 0, finished };
+    const { points, ms, finished } = retoScore(state);
+    return { score: points, totalMs: ms, finished };
   },
+  step: (state) => state.run.answers.length,
 });
 
 export type StoredReto = { run: string; view: RetoView; day: RetoDay };
@@ -207,28 +271,36 @@ export type StoredReto = { run: string; view: RetoView; day: RetoDay };
 /** Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5); con la cuenta si se empezó con sesión (8.6). */
 function signed(run: string, view: RetoView): RetoView {
   if (!view.summary) return view;
-  return { ...view, summary: withReceipt(view.summary, { run, game: RETO_ID, day: view.day, user: runs.userOf(run) }) };
+  return { ...view, summary: withReceipt(view.summary, { run, game: RETO_ID, day: view.day, ms: view.summary.ms, user: runs.userOf(run) }) };
 }
 
-/** Una partida guardada con lo que se ve de ella; null si ya no existe. */
+/** Lo que se ve de una partida; el 3×3 acabado, con lo más puesto en cada casilla. */
+async function viewOf(id: string, state: RetoRun, photo: RetoDay): Promise<StoredReto> {
+  const counts = state.game === "3x3" && retoScore(state).finished ? await getCounts(state.day) : undefined;
+  return { run: id, view: signed(id, viewReto(state, photo, counts)), day: photo };
+}
+
+/** Una partida guardada con lo que se ve de ella; null si ya no existe (o es de una foto que ya no está). */
 export async function getRetoRun(id: string): Promise<StoredReto | null> {
   const state = await runs.get(id);
   if (!state) return null;
-  const day = await getRetoDay(state.day);
-  return { run: id, view: signed(id, viewReto(state, day)), day };
+  const photo = await getRetoDay(state.day);
+  return matchesDay(state, photo) ? viewOf(id, state, photo) : null;
 }
 
-export type RetoGuessResult = StoredReto | { error: GuessError | "not-found" | "conflict" };
+export type RetoMoveResult = StoredReto | { error: RetoMoveError | "not-found" | "conflict" };
 
 /**
- * Intento `index` diciendo `playerId`. Sin partida (`run` null), la empieza con la foto de `day`, que tiene que ser la
- * de hoy. Con sesión, una sola partida por cuenta y día: empezar otra devuelve la que ya tenía, sin esta jugada.
+ * Jugada `index` (decir un jugador, en el 3×3 en una casilla; ver los equipos en la Carrera). Sin partida (`run` null),
+ * la empieza con la foto de `day`, que tiene que ser la de hoy. Con sesión, una sola partida por cuenta y día: empezar
+ * otra devuelve la que ya tenía, sin esta jugada.
  */
-export async function guessRetoRun(run: string | null, day: string, index: number, playerId: number, user: string | null = null): Promise<RetoGuessResult> {
+export async function moveRetoRun(run: string | null, day: string, index: number, move: Exclude<RetoMove, { kind: "answer" }>, user: string | null = null): Promise<RetoMoveResult> {
   let id = run;
   if (id === null) {
     if (index !== 0) return { error: "not-found" };
     const photo = await getRetoDay(day);
+    if (photo.game === "mas-o-menos") return { error: "wrong-game" };
     const created = await runs.create(newRetoRun(photo), user);
     id = created.id;
     if (created.existing) return (await getRetoRun(id)) ?? { error: "not-found" };
@@ -236,7 +308,57 @@ export async function guessRetoRun(run: string | null, day: string, index: numbe
   const state = await runs.get(id, { fresh: false });
   if (!state) return { error: "not-found" };
   const photo = await getRetoDay(state.day);
-  const result = await runs.play(id, (s) => guessReto(s, photo, index, playerId));
+  const counts = photo.game === "3x3" ? await getCounts(state.day) : undefined;
+  // En el 3×3, solo cuenta para la rareza la jugada que se guarda (no un reenvío ni la que pierde frente a otra petición)
+  let fresh = false;
+  const result = await runs.play(id, (s) => {
+    const applied = playReto(s, photo, index, move, { now: Date.now(), counts });
+    fresh = !("error" in applied) && applied.changed;
+    return applied;
+  });
+  if ("error" in result) return result;
+  if (fresh && move.kind === "guess" && move.cell !== null && result.outcome.game === "3x3" && result.outcome.board.cells[move.cell]?.hit) {
+    await addCount(state.day, move.cell, move.player);
+  }
+  if (result.outcome.finished && result.outcome.game === "3x3") {
+    // Al acabar, las más puestas de cada casilla (con la que se acaba de poner)
+    const finalState = await runs.get(id, { fresh: false });
+    if (finalState) return viewOf(id, finalState, photo);
+  }
+  return { run: id, view: signed(id, result.outcome), day: photo };
+}
+
+/**
+ * ¿Más o menos?: empieza la partida de hoy con sus 10 preguntas (propias de cada partida, con la misma dificultad para
+ * todos) o sigue la que ya había (`run` de este dispositivo, o la de la cuenta con sesión): la pregunta que estaba en
+ * pantalla cuenta como fallo (`resumeReto`). Ya acabada, devuelve su resultado.
+ */
+export async function startMasRun(run: string | null, day: string, user: string | null): Promise<RetoMoveResult> {
+  const now = Date.now();
+  let id: string | null = null;
+  if (run) {
+    const state = await runs.get(run);
+    if (state && state.game === "mas-o-menos" && state.day === day) id = run;
+  }
+  if (id === null) {
+    const photo = await getRetoDay(day);
+    if (photo.game !== "mas-o-menos") return { error: "wrong-game" };
+    const questions = buildQuestions(await getPool(), DAILY_PLAN, masRng(randomInt(2 ** 32)));
+    const created = await runs.create(newRetoRun(photo, { questions, now }), user);
+    if (!created.existing) return (await getRetoRun(created.id)) ?? { error: "not-found" };
+    id = created.id;
+  }
+  const resumed = await runs.play<null, never>(id, (s) => ({ ...resumeReto(s, now), outcome: null }));
+  if ("error" in resumed) return resumed;
+  return (await getRetoRun(id)) ?? { error: "not-found" };
+}
+
+/** ¿Más o menos?: responde la pregunta `index` con la hora del servidor (null = se acabó el tiempo en el cliente). */
+export async function answerMasRun(id: string, index: number, choice: "mas" | "menos" | null): Promise<RetoMoveResult> {
+  const state = await runs.get(id, { fresh: false });
+  if (!state) return { error: "not-found" };
+  const photo = await getRetoDay(state.day);
+  const result = await runs.play(id, (s) => playReto(s, photo, index, { kind: "answer", choice }, { now: Date.now() }));
   if ("error" in result) return result;
   return { run: id, view: signed(id, result.outcome), day: photo };
 }

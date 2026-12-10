@@ -1,20 +1,18 @@
-// El Reto y las ligas (Tarea 8.13): un reto al día, el mismo para todos, que da puntos y coloca a cada uno en una de
-// 8 ligas, de Barrio a GOAT. Puro y sin dependencias de React (tests con `node --test`); el servidor del reto está en
-// `reto-server.ts` y la pantalla en `components/juegos/`.
+// El Reto y las ligas (Tareas 8.13 y 8.17): un reto al día, el mismo para todos, que da puntos y coloca a cada uno en
+// una de 8 ligas, de Barrio a GOAT. Puro y sin dependencias de React (tests con `node --test`); la partida está en
+// `reto-game.ts`, el servidor en `reto-server.ts` y la pantalla en `components/juegos/`.
 //
-// Reglas (decididas con el usuario el 2-dic):
-//   - Jugador del día: cualquiera con media esta temporada y 10 partidos o más. Sus datos, también de esta temporada.
-//   - Cuánto vale acertar lo pone su media: 80+ = tiro libre (10), 60-79 = tiro de dos (15), <60 = triple (20). Cada
-//     pista que necesitas (cada fallo antes de acertar) cuesta un punto.
-//   - **Lo que vale es secreto hasta acabar**: ni la tarjeta, ni la partida, ni lo que se comparte lo dicen antes. Lo
-//     decide el servidor con una mezcla semanal (3 tiros libres, 3 de dos y 1 triple) en un orden que sale de su clave.
-//   - El formato (radar o mapa de tiro) va por día de la semana, nunca por el jugador: así no da pistas.
-//   - Sin acertar en 6 intentos, se resta lo que marque tu liga (5, 5, 10, 10, 15, 15, 20, 20).
+// Reglas (decididas con el usuario el 2-dic y el 4-dic):
+//   - Cada día toca uno de los cinco juegos, al azar: radar, mapa de tiro, ¿Más o menos?, Carrera oculta y 3×3. Lo elige
+//     el servidor antes que el jugador o el tablero (nunca depende de ellos) y no repite el del día anterior.
+//   - Una escala para los cinco, a la vista: adivinar un jugador (radar, tiro, Carrera), +20 a la primera y 2 menos por
+//     intento hasta +10 (en la Carrera, con los equipos a la vista, la mitad); ¿Más o menos?, de 5 aciertos (+10) a 10
+//     (+20); 3×3, de 5 casillas (+12) a 9 (+20). Menos de 5 es un fallo.
+//   - Fallar resta lo que marque tu liga (5, 5, 10, 10, 15, 15, 20, 20).
 //   - Profesional tiene candado: al llegar, ya no se baja de ahí. Cada 1 de octubre se bajan dos ligas (nunca por debajo
 //     de Profesional si ya se tenía).
 // Los puntos salen enteros de los resultados guardados, en orden: no hay contadores que se desajusten.
 // Nada de esto depende de partidos: igual en los tres niveles de spoilers.
-import { addDays } from "./game-day.ts";
 
 /** El id del Reto en los resultados, las partidas y las fotos del día. */
 export const RETO_ID = "reto";
@@ -98,86 +96,98 @@ export const formatPoints = (n: number): string => Math.round(n).toLocaleString(
 export const signedPoints = (n: number): string => (n > 0 ? `+${formatPoints(n)}` : n < 0 ? `−${formatPoints(-n)}` : "0");
 
 // ---------------------------------------------------------------------------------------------------------
-// Lo que vale cada reto: el tiro, por la media del jugador
+// Los cinco juegos y cuál toca cada día
 
-export type ShotId = "libre" | "dos" | "triple";
+export type RetoGame = "radar" | "tiro" | "mas-o-menos" | "carrera" | "3x3";
 
-export type Shot = { id: ShotId; name: string; points: number; /** Medias que entran (de `minMedia` a `maxMedia`). */ minMedia: number; maxMedia: number };
+export const RETO_GAMES: readonly RetoGame[] = ["radar", "tiro", "mas-o-menos", "carrera", "3x3"];
 
-export const SHOTS: Readonly<Record<ShotId, Shot>> = {
-  libre: { id: "libre", name: "Tiro libre", points: 10, minMedia: 80, maxMedia: 99 },
-  dos: { id: "dos", name: "Tiro de dos", points: 15, minMedia: 60, maxMedia: 79 },
-  triple: { id: "triple", name: "Triple", points: 20, minMedia: 0, maxMedia: 59 },
+export const isRetoGame = (value: unknown): value is RetoGame => typeof value === "string" && (RETO_GAMES as readonly string[]).includes(value);
+
+export type RetoGameInfo = {
+  /** Como se llama el juego (la portada solo dice esto y su dibujo). */
+  name: string;
+  /** Cómo se juega, en una línea, en la cabecera del Reto. */
+  how: string;
+  /** Color del juego (acentos sobre fondo oscuro). */
+  color: string;
 };
 
-export const SHOT_ORDER: readonly ShotId[] = ["libre", "dos", "triple"];
-export const isShotId = (value: unknown): value is ShotId => typeof value === "string" && value in SHOTS;
+export const RETO_GAME_INFO: Readonly<Record<RetoGame, RetoGameInfo>> = {
+  radar: { name: "Adivina el jugador", how: "¿Quién es? Por su radar de esta temporada, en 6 intentos.", color: "#fb923c" },
+  tiro: { name: "Tiro Ciego", how: "¿Quién es? Por su mapa de tiro de esta temporada, en 6 intentos.", color: "#a3e635" },
+  "mas-o-menos": { name: "¿Más o menos?", how: "10 duelos contrarreloj: salarios, medias y promedios.", color: "#38bdf8" },
+  carrera: { name: "Carrera oculta", how: "¿Quién es? Por su carrera, temporada a temporada, en 6 intentos.", color: "#fbbf24" },
+  "3x3": { name: "3×3", how: "Un jugador de la historia en cada casilla: franquicias y logros.", color: "#f472b6" },
+};
 
-/** Lo que más da el Reto (un triple a la primera). */
-export const MAX_RETO_POINTS = SHOTS.triple.points;
-/** Lo que menos da un acierto (un tiro libre en el último intento): por eso 0 siempre es un fallo. */
-export const MIN_HIT_POINTS = SHOTS.libre.points - 5;
-
-/** El tiro de una media (redondeada como se enseña). */
-export function shotOfMedia(media: number): ShotId {
-  const m = Math.round(media);
-  return m >= SHOTS.libre.minMedia ? "libre" : m >= SHOTS.dos.minMedia ? "dos" : "triple";
-}
-
-/** Intentos del Reto. */
-export const RETO_GUESSES = 6;
-
-/** Puntos de un Reto acabado: los del tiro menos uno por pista (cada intento antes del bueno); sin acertar, 0. */
-export function retoPoints(shot: ShotId, attempts: number, solved: boolean): number {
-  if (!solved || !Number.isInteger(attempts) || attempts < 1 || attempts > RETO_GUESSES) return 0;
-  return SHOTS[shot].points - (attempts - 1);
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// La semana: mezcla secreta de tiros y formato por día
-
-/** Cada semana (de lunes a domingo): 3 tiros libres, 3 de dos y 1 triple. */
-export const WEEK_MIX: Readonly<Record<ShotId, number>> = { libre: 3, dos: 3, triple: 1 };
-
-/** 0 = domingo … 6 = sábado. */
-export const weekdayOf = (day: string): number => new Date(`${day}T12:00:00Z`).getUTCDay();
-
-/** El lunes de la semana de un día. */
-export const mondayOf = (day: string): string => addDays(day, -((weekdayOf(day) + 6) % 7));
-
-/** Los 7 tiros de una semana, de lunes a domingo, barajados con `rng` (el servidor lo siembra con su clave y el lunes). */
-export function weekShots(rng: () => number): ShotId[] {
-  const week = SHOT_ORDER.flatMap((id) => Array<ShotId>(WEEK_MIX[id]).fill(id));
-  for (let i = week.length - 1; i > 0; i--) {
+/**
+ * En qué orden se prueban los juegos de un día: al azar con `rng` (el servidor lo siembra con su clave y el día) y sin
+ * el de ayer, que va el último (solo si ningún otro se puede hacer: sin tiros cargados, sin datos). Se decide antes de
+ * elegir jugador o tablero, así que nunca depende de ellos.
+ */
+export function retoGameOrder(rng: () => number, previous: RetoGame | null): RetoGame[] {
+  const order = RETO_GAMES.filter((g) => g !== previous);
+  for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
-    [week[i], week[j]] = [week[j], week[i]];
+    [order[i], order[j]] = [order[j], order[i]];
   }
-  return week;
+  return previous ? [...order, previous] : order;
 }
 
-/** El tiro de un día, con el `rng` de su semana. */
-export const shotOfDay = (day: string, weekRng: () => number): ShotId => weekShots(weekRng)[(weekdayOf(day) + 6) % 7];
+// ---------------------------------------------------------------------------------------------------------
+// La escala: lo que da cada juego, a la vista
 
-export type RetoFormat = "radar" | "tiro";
+/** Intentos para adivinar un jugador (radar, mapa de tiro y Carrera). */
+export const RETO_GUESSES = 6;
+/** Lo que más da el Reto (en cualquiera de los cinco). */
+export const MAX_RETO_POINTS = 20;
+/** Lo que da adivinar en el último intento. */
+export const LAST_GUESS_POINTS = 10;
+/** Lo que menos da un acierto (la Carrera con los equipos en el último intento): por eso 0 siempre es un fallo. */
+export const MIN_HIT_POINTS = 5;
+/** Preguntas de ¿Más o menos? y casillas del 3×3. */
+export const MAS_QUESTIONS = 10;
+export const GRID_CELLS = 9;
+/** Aciertos para que ¿Más o menos? o el 3×3 cuenten como acierto (menos es un fallo). */
+export const MIN_SCORING_HITS = 5;
 
-/** Formato de cada día (de domingo a sábado): radar el domingo, lunes, miércoles y viernes; mapa de tiro el resto. */
-export const FORMAT_BY_WEEKDAY: readonly RetoFormat[] = ["radar", "radar", "tiro", "radar", "tiro", "radar", "tiro"];
+/** Adivinar un jugador: +20 a la primera y 2 menos por intento hasta +10; con los equipos a la vista, la mitad. Sin acertar, 0. */
+export function guessPoints(attempts: number, solved: boolean, withTeams = false): number {
+  if (!solved || !Number.isInteger(attempts) || attempts < 1 || attempts > RETO_GUESSES) return 0;
+  const points = MAX_RETO_POINTS - 2 * (attempts - 1);
+  return withTeams ? Math.ceil(points / 2) : points;
+}
 
-export const formatOfDay = (day: string): RetoFormat => FORMAT_BY_WEEKDAY[weekdayOf(day)];
+/** ¿Más o menos?: 5 aciertos = +10 y 2 más por acierto hasta +20; con menos de 5, 0 (fallo). */
+export function masPoints(hits: number): number {
+  if (!Number.isInteger(hits) || hits < MIN_SCORING_HITS || hits > MAS_QUESTIONS) return 0;
+  return 10 + 2 * (hits - MIN_SCORING_HITS);
+}
 
-export const FORMAT_TEXT: Readonly<Record<RetoFormat, string>> = {
-  radar: "por su radar de esta temporada",
-  tiro: "por su mapa de tiro de esta temporada",
+/** 3×3: 5 casillas = +12 y 2 más por casilla hasta +20; con menos de 5, 0 (fallo). */
+export function gridPoints(hits: number): number {
+  if (!Number.isInteger(hits) || hits < MIN_SCORING_HITS || hits > GRID_CELLS) return 0;
+  return 12 + 2 * (hits - MIN_SCORING_HITS);
+}
+
+/** "+20 a la primera, 2 menos por intento hasta +10": la escala de cada juego, como se lee. */
+export const SCALE_TEXT: Readonly<Record<RetoGame, string>> = {
+  radar: `+${MAX_RETO_POINTS} a la primera y 2 menos por intento hasta +${LAST_GUESS_POINTS}`,
+  tiro: `+${MAX_RETO_POINTS} a la primera y 2 menos por intento hasta +${LAST_GUESS_POINTS}`,
+  carrera: `+${MAX_RETO_POINTS} a la primera y 2 menos por intento hasta +${LAST_GUESS_POINTS}; con sus equipos a la vista, la mitad`,
+  "mas-o-menos": `Con ${MIN_SCORING_HITS} aciertos, +${masPoints(MIN_SCORING_HITS)}, y 2 más por acierto hasta +${MAX_RETO_POINTS}; con menos, fallas`,
+  "3x3": `Con ${MIN_SCORING_HITS} casillas, +${gridPoints(MIN_SCORING_HITS)}, y 2 más por casilla hasta +${MAX_RETO_POINTS}; con menos, fallas`,
 };
 
 // ---------------------------------------------------------------------------------------------------------
-// Quién puede ser el del día
+// Quién puede ser el del día (radar y mapa de tiro: jugadores de esta temporada)
 
 /** Partidos para entrar (decidido el 2-dic). Al empezar la temporada, la mitad de los del que más lleva. */
 export const RETO_MIN_GAMES = 10;
-/** Tiros de campo para que el mapa diga algo (solo los días de mapa). */
+/** Tiros de campo para que el mapa diga algo. */
 export const RETO_MIN_SHOTS = 50;
-/** Días sin repetir jugador. */
+/** Días sin repetir jugador (en cualquiera de los juegos de adivinar). */
 export const REPEAT_DAYS = 60;
 
 export const minGamesFor = (maxGames: number): number => Math.min(RETO_MIN_GAMES, Math.max(1, Math.ceil(maxGames / 2)));
@@ -185,21 +195,13 @@ export const minGamesFor = (maxGames: number): number => Math.min(RETO_MIN_GAMES
 export type PoolRow = { id: number; media: number | null; games: number; shots?: number };
 
 /**
- * Los que pueden salir un día: con media y partidos suficientes, del tiro del día y, los días de mapa, con tiros
- * suficientes. Sin repetir a los de `recent`; si ya han salido todos, entre todos.
+ * Los que pueden salir por su radar o su mapa: con media y partidos suficientes y, en el mapa, con tiros suficientes.
+ * Sin repetir a los de `recent`; si ya han salido todos, entre todos.
  */
-export function retoCandidates<T extends PoolRow>(rows: readonly T[], shot: ShotId, format: RetoFormat, recent: ReadonlySet<number>): T[] {
+export function retoCandidates<T extends PoolRow>(rows: readonly T[], format: "radar" | "tiro", recent: ReadonlySet<number>): T[] {
   const maxGames = rows.reduce((max, r) => Math.max(max, r.games), 0);
   const minGames = minGamesFor(maxGames);
-  const { minMedia, maxMedia } = SHOTS[shot];
-  const all = rows.filter(
-    (r) =>
-      r.media !== null &&
-      r.games >= minGames &&
-      Math.round(r.media) >= minMedia &&
-      Math.round(r.media) <= maxMedia &&
-      (format === "radar" || (r.shots ?? 0) >= RETO_MIN_SHOTS)
-  );
+  const all = rows.filter((r) => r.media !== null && r.games >= minGames && (format === "radar" || (r.shots ?? 0) >= RETO_MIN_SHOTS));
   const fresh = all.filter((r) => !recent.has(r.id));
   return fresh.length > 0 ? fresh : all;
 }
@@ -253,7 +255,8 @@ export type PuntosState = {
 
 /**
  * Los puntos a partir de los resultados guardados (solo los del Reto: los de las ligas privadas son otra cosa), por días.
- * Un resultado con puntos es un acierto (siempre da 5 o más); con 0, un fallo: resta lo de la liga en la que se estaba.
+ * Un resultado con puntos es un acierto (siempre da `MIN_HIT_POINTS` o más); con 0, un fallo: resta lo de la liga en la que
+ * se estaba.
  */
 export function puntosOf(results: readonly RetoResult[]): PuntosState {
   const retos = results.filter((r) => r.game === RETO_ID).sort((a, b) => (a.day === b.day ? 0 : a.day < b.day ? -1 : 1));
@@ -291,16 +294,39 @@ export function ligaChange(entry: Pick<PuntosEntry, "before" | "after">): -1 | 0
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Compartir: los intentos, nunca los puntos ni el tiro (dirían lo que valía a quien aún no ha jugado)
+// Compartir: los intentos, nunca los puntos ni el nombre
 
 const DAY_TEXT = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+const EMOJI: Readonly<Record<string, string>> = { o: "🟩", c: "🟨", x: "🟥" };
 
-export function retoShareText({ day, marks, solved, streakDays, url }: { day: string; marks: string; solved: boolean; streakDays: number; url: string }): string {
-  const tries = marks.length;
+/** La línea de debajo de los cuadros: "Acertado en 3 intentos", "7 de 10", "6 de 9 casillas". */
+export function retoShareLine(game: RetoGame, rows: readonly string[], solved: boolean): string {
+  const marks = rows.join("");
+  const hits = [...marks].filter((m) => m !== "x").length;
+  if (game === "mas-o-menos") return `${hits} de ${MAS_QUESTIONS}`;
+  if (game === "3x3") return `${hits} de ${GRID_CELLS} casillas`;
+  return solved ? `Acertado en ${marks.length} ${marks.length === 1 ? "intento" : "intentos"}` : `Sin acertar en ${RETO_GUESSES}`;
+}
+
+export function retoShareText({
+  day,
+  game,
+  rows,
+  solved,
+  streakDays,
+  url,
+}: {
+  day: string;
+  game: RetoGame;
+  rows: readonly string[];
+  solved: boolean;
+  streakDays: number;
+  url: string;
+}): string {
   return [
-    `Hoopmeter · El Reto del ${DAY_TEXT.format(new Date(`${day}T12:00:00Z`))}`,
-    [...marks].map((m) => (m === "o" ? "🟩" : "🟥")).join(""),
-    solved ? `Acertado en ${tries} ${tries === 1 ? "intento" : "intentos"}` : `Sin acertar en ${RETO_GUESSES}`,
+    `Hoopmeter · El Reto del ${DAY_TEXT.format(new Date(`${day}T12:00:00Z`))} · ${RETO_GAME_INFO[game].name}`,
+    ...rows.map((row) => [...row].map((m) => EMOJI[m] ?? "").join("")),
+    retoShareLine(game, rows, solved),
     streakDays > 0 ? `🔥 ${streakDays} ${streakDays === 1 ? "día" : "días"}` : null,
     url,
   ]

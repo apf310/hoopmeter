@@ -15,8 +15,9 @@ export const CHALLENGE_TZ = "Europe/Madrid";
 export const CHALLENGE_HOUR = 7;
 
 /**
- * "reto" = el Reto del día (Tarea 8.13: radar o mapa de tiro, el mismo para todos). Los demás son los retos rápidos de
- * las ligas privadas (Tarea 8.14); la Porra y el Quinteto, los de noche, se guardan aparte (`porra.sql`, `quinteto.sql`).
+ * "reto" = el Reto del día (Tareas 8.13 y 8.17: cada día uno de los cinco juegos, el mismo para todos). Los demás eran
+ * los retos rápidos de las ligas privadas (Tarea 8.14, retiradas en la 8.18): ya no se juegan, pero sus resultados
+ * guardados siguen valiendo (la racha y los recibos de antes).
  */
 export type ChallengeId = "reto" | "mas-o-menos" | "carrera" | "3x3";
 
@@ -33,8 +34,8 @@ export type Challenge = {
 };
 
 export const CHALLENGES: readonly Challenge[] = [
-  { id: "reto", name: "El Reto", tagline: "¿Quién es? Por su radar o su mapa de tiro, en 6 intentos", maxPoints: 20, task: "8.13", ready: true, href: "/juegos/reto" },
-  // Tarea 8.14: los retos de las ligas privadas, de 0 a 10 cada uno
+  { id: "reto", name: "El Reto", tagline: "Cada día uno de los cinco juegos, igual para todos", maxPoints: 20, task: "8.17", ready: true, href: "/juegos/reto" },
+  // Tarea 8.14: los retos de las ligas privadas, de 0 a 10 cada uno (retiradas en la 8.18: solo para lo ya jugado)
   { id: "mas-o-menos", name: "¿Más o menos?", tagline: "Salarios, medias y promedios contrarreloj. Preguntas solo para ti", maxPoints: 10, task: "8.14", ready: true, href: "/juegos/mas-o-menos" },
   { id: "carrera", name: "Carrera oculta", tagline: "Por sus temporadas, con equipos o sin ellos", maxPoints: 10, task: "8.14", ready: true, href: "/juegos/carrera-oculta" },
   { id: "3x3", name: "3×3", tagline: "Una franquicia y un logro en cada casilla", maxPoints: 10, task: "8.14", ready: true, href: "/juegos/3x3" },
@@ -130,18 +131,16 @@ export type ChallengeResult = {
   ranked?: true;
 };
 
-/** La partida de hoy de un reto que se juega con calma (Adivina, Carrera oculta, 3×3): solo su número, para seguirla al volver. */
+/** La partida de hoy del Reto: solo su número, para seguirla al volver. */
 export type OpenRun = { day: string; run: string };
 
 export type GamesProgress = {
   results: ChallengeResult[];
-  /** Mejor racha del modo infinito de ¿Más o menos? (sin puntos: solo para batirla). */
-  endless: number;
   /** La última partida de cada reto (el servidor guarda lo jugado: aquí no hay ni pistas ni solución). */
   runs: Partial<Record<ChallengeId, OpenRun>>;
 };
 
-export const EMPTY_PROGRESS: GamesProgress = { results: [], endless: 0, runs: {} };
+export const EMPTY_PROGRESS: GamesProgress = { results: [], runs: {} };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -154,11 +153,6 @@ function sanitizeRuns(value: unknown): GamesProgress["runs"] {
   }
   return runs;
 }
-
-/** Tope del récord del modo infinito: más sería un dato roto. */
-export const MAX_ENDLESS = 10_000;
-
-const isEndless = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_ENDLESS;
 
 const MAX_ROWS = 10;
 const MAX_MARKS = 30;
@@ -202,11 +196,10 @@ export function parseProgress(raw: string | null): GamesProgress {
   } catch {
     return EMPTY_PROGRESS;
   }
-  const stored = (data && typeof data === "object" ? data : {}) as { results?: unknown; endless?: unknown; runs?: unknown };
+  const stored = (data && typeof data === "object" ? data : {}) as { results?: unknown; runs?: unknown };
   const list = Array.isArray(stored.results) ? stored.results : [];
   return {
     results: normalize(list.map(sanitizeResult).filter((r) => r !== null)),
-    endless: isEndless(stored.endless) ? stored.endless : 0,
     runs: sanitizeRuns(stored.runs),
   };
 }
@@ -223,7 +216,7 @@ function normalize(results: ChallengeResult[]): ChallengeResult[] {
 }
 
 export function serializeProgress(progress: GamesProgress): string {
-  return JSON.stringify({ v: 1, results: progress.results, endless: progress.endless, runs: progress.runs });
+  return JSON.stringify({ v: 1, results: progress.results, runs: progress.runs });
 }
 
 /** Apunta la partida de hoy de un reto (sustituye a la anterior). Devuelve el mismo objeto si no cambia nada. */
@@ -248,11 +241,6 @@ export function addResult(progress: GamesProgress, result: ChallengeResult): Gam
   const clean = sanitizeResult(result);
   if (!clean || progress.results.some((r) => r.day === clean.day && r.game === clean.game)) return progress;
   return { ...progress, results: normalize([...progress.results, clean]) };
-}
-
-/** Apunta una racha del modo infinito si bate el récord. Devuelve el mismo objeto si no cambia nada. */
-export function addEndless(progress: GamesProgress, streak: number): GamesProgress {
-  return isEndless(streak) && streak > progress.endless ? { ...progress, endless: streak } : progress;
 }
 
 /** Quita los recibos ya mandados a la cuenta (Tarea 8.5): estén o no en ella, no se vuelven a mandar. */

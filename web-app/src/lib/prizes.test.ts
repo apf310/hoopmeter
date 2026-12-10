@@ -1,4 +1,4 @@
-// Tests de los premios de los Juegos (Tareas 8.7 y 8.15). Se lanzan con `npm test`.
+// Tests de los premios de los Juegos (Tareas 8.7, 8.15 y 8.18). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays } from "./game-day.ts";
@@ -6,6 +6,7 @@ import { streakOf, type ChallengeId } from "./games.ts";
 import { PRIZE_REST, prizeVideoPose, PRIZE_VIDEO_DURATION, revealPose, REVEAL_SECONDS } from "./prize-video.ts";
 import { LIGAS, puntosOf } from "./reto.ts";
 import {
+  AWARDED_PIECES,
   bestPiece,
   canchaLiga,
   canchaPrizes,
@@ -46,6 +47,16 @@ function piece(piece: PieceId, extra: Partial<Piece> = {}): Piece {
     ...extra,
   };
 }
+
+describe("qué se reparte", () => {
+  it("Tarea 8.18: el Parqué ya no (era de las ligas privadas); las demás, sí", () => {
+    assert.deepEqual(AWARDED_PIECES, ["espiral", "cancha", "fundador", "constancia"]);
+  });
+
+  it("un Parqué ya ganado se sigue viendo como siempre", () => {
+    assert.equal(pieceTitle(piece("parque", { league: "Peña" })), "Campeón de la semana");
+  });
+});
 
 describe("una pieza de premios.sql", () => {
   it("lee lo grabado y descarta lo que no vale", () => {

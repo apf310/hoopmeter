@@ -1,29 +1,9 @@
-import type { Metadata } from "next";
-import { Cuadricula } from "@/components/juegos/Cuadricula";
-import { LeagueGate } from "@/components/juegos/liga/LeagueGate";
-import { pageMetadata } from "@/lib/seo";
-
-export const metadata: Metadata = {
-  ...pageMetadata({
-    title: "3×3: franquicias y logros de la NBA",
-    description: "Un jugador de la historia de la NBA para cada casilla: franquicias y logros. Uno de los retos de tus ligas de Hoopmeter.",
-    path: "/juegos/3x3",
-  }),
-  // Tarea 8.14: se juega desde una liga (el código va detrás de "#"); nada que buscar en Google
-  robots: { index: false, follow: true },
-};
+import { redirect } from "next/navigation";
 
 /**
- * Reto de las ligas privadas (Tarea 8.14): la página es igual para todos y se sirve estática; se juega desde una liga
- * (`LeagueGate`: el código detrás de "#") y lo jugado cuenta en todas tus ligas que tengan este reto hoy.
+ * Tarea 8.17: cada juego se juega solo como el Reto del día, que cada día es uno de los cinco (`/juegos/reto`). Esta
+ * dirección lleva allí (temporal: 307).
  */
-export default function Page() {
-  return (
-    // El fondo y el ancho de la pantalla los pone `juegos/layout.tsx` (rediseño arcade)
-    <>
-      <LeagueGate game="3x3">
-        <Cuadricula />
-      </LeagueGate>
-    </>
-  );
+export default function OldChallengePage() {
+  redirect("/juegos/reto");
 }

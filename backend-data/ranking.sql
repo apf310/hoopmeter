@@ -3,6 +3,9 @@
 -- partes). Tarea 8.13: el ranking general pasa a ser el de los puntos del Reto de la temporada (`ranking_puntos`, abajo);
 -- `ranking_board` y los periodos quedan para las ligas privadas hasta la Tarea 8.14. Ejecutar en Supabase > SQL Editor DESPUÉS de juegos.sql, cuentas.sql, porra.sql (Tarea 8.8) y quinteto.sql
 -- (Tarea 8.9), y antes de premios.sql (Tarea 8.7). Volver a ejecutarlo no rompe nada.
+-- Tarea 8.18: la app ya solo usa `ranking_puntos` y `ranking_profile` (el ranking general). Las ligas privadas y abiertas,
+-- la Porra y el Quinteto salen de la app, pero sus tablas y funciones se quedan aquí (sin borrar nada) para cuando vuelvan.
+-- En el general, a igualdad de puntos va delante quien llegó antes a ellos (`accounts.elo_at`, cuentas.sql), no el alias.
 --
 -- Qué puntúa: los resultados de `account_results` con `ranked` (partida empezada con la sesión de esa cuenta y apuntada
 -- antes de que cierre su día: lo decide la web con el recibo). Los periodos los calcula la web (`lib/ranking.ts`) y
@@ -256,7 +259,10 @@ begin
         'places', v_places,
         'place', case when p_season is null or v_account.elo_season is distinct from p_season then null else jsonb_build_object(
             'pos', (select count(*) + 1 from public.accounts a
-                     where a.elo_season = p_season and (a.elo > v_account.elo or (a.elo = v_account.elo and a.alias_key < v_account.alias_key))),
+                     where a.elo_season = p_season
+                       and (a.elo > v_account.elo
+                            or (a.elo = v_account.elo and (a.elo_at < v_account.elo_at
+                                                            or (a.elo_at = v_account.elo_at and a.alias_key < v_account.alias_key))))),
             'total', (select count(*) from public.accounts a where a.elo_season = p_season)
         ) end
     );
@@ -266,12 +272,15 @@ $$;
 -- ---------------------------------------------------------------------------------------------------------
 -- Tarea 8.13: el ranking general, por los puntos del Reto
 
-create index if not exists accounts_reto_points on public.accounts (elo_season, elo desc);
+-- Tarea 8.18: con el desempate (quien llegó antes)
+drop index if exists public.accounts_reto_points;
+create index if not exists accounts_reto_rank on public.accounts (elo_season, elo desc, elo_at);
 
 -- Los puntos del Reto de la temporada `p_season` de cada cuenta (`accounts.elo`, que guarda la web con `account_set_elo`
 -- al apuntar cada resultado; `elo_season` = la temporada de su último Reto). Quien aún no ha jugado el Reto esta temporada
--- no sale. A igualdad de puntos, por orden alfabético del alias. Los `p_top` primeros y tu puesto con los `p_around` de
--- alrededor; sin sesión, en qué puesto irías con `p_points`.
+-- no sale. A igualdad de puntos, va delante quien llegó antes a ellos (Tarea 8.18: `elo_at`; el alias, solo si llegaron en
+-- el mismo instante). Los `p_top` primeros y tu puesto con los `p_around` de alrededor; sin sesión, en qué puesto irías
+-- con `p_points` (detrás de los que ya tienen esos puntos: llegarías ahora).
 -- {total, rows: [{pos, alias, points, elo, elo_season, seal, me}], me: {pos, points}|null, as}
 create or replace function public.ranking_puntos(p_secret text, p_season integer, p_user uuid, p_top integer, p_around integer, p_points integer)
 returns jsonb
@@ -291,7 +300,7 @@ begin
 
     with ranked as materialized (
         select a.user_id, a.alias, a.elo, a.elo_season, a.seal,
-               row_number() over (order by a.elo desc, a.alias_key asc) as pos
+               row_number() over (order by a.elo desc, a.elo_at asc, a.alias_key asc) as pos
           from public.accounts a
          where a.elo_season = p_season
     ), mine as (
@@ -306,7 +315,7 @@ begin
                            'pos', p.pos, 'alias', p.alias, 'points', p.elo, 'elo', p.elo, 'elo_season', p.elo_season, 'seal', p.seal,
                            'me', p.user_id is not distinct from p_user
                        ) order by p.pos) from picked p), '[]'::jsonb),
-               'as', case when p_points is null then null else (select count(*) + 1 from ranked r where r.elo > p_points) end,
+               'as', case when p_points is null then null else (select count(*) + 1 from ranked r where r.elo >= p_points) end,
                'me', (select jsonb_build_object('pos', r.pos, 'points', r.elo) from ranked r where r.user_id = p_user)
            ) into v_result;
     return v_result;

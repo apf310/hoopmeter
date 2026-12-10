@@ -11,7 +11,7 @@ import { useCountUp } from "./use-count-up";
 
 /**
  * "Recompensa obtenida" (rediseño arcade): a pantalla completa, con confeti, rayos y los puntos contando rápido de 0 al
- * total. Solo se abre al acabar algo bien (nunca antes: lo que vale un reto es secreto hasta acabar). Se cierra con el
+ * total. Solo se abre al acabar algo bien (nunca antes). Se cierra con el
  * botón, Escape o tocando fuera; `onClose` llega después de cerrarse.
  */
 export function RewardModal({

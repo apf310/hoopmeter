@@ -1,35 +1,42 @@
-// Tests del Reto y las ligas (Tarea 8.13). Se lanzan con `npm test`.
+// Tests del Reto y las ligas (Tareas 8.13 y 8.17). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { seededRng, type DayPuzzle, type Suspect } from "./adivina.ts";
+import { seededRng, type DayPuzzle as RadarPuzzle, type Suspect } from "./adivina.ts";
+import { buildPuzzle as buildCarrera, seasonOf, type DayPuzzle as CarreraPuzzle, type PlayerRow, type SeasonRow } from "./carrera.ts";
+import type { DayPuzzle as GridPuzzle, Header } from "./cuadricula.ts";
+import type { Question, Side } from "./mas-o-menos.ts";
 import {
   entryOfDay,
-  FORMAT_BY_WEEKDAY,
-  formatOfDay,
+  GRID_CELLS,
+  gridPoints,
+  guessPoints,
+  LAST_GUESS_POINTS,
   LIGAS,
   ligaChange,
   ligaIndexOf,
   ligaOf,
   LOCK_INDEX,
+  MAS_QUESTIONS,
+  masPoints,
   MAX_RETO_POINTS,
   MIN_HIT_POINTS,
+  MIN_SCORING_HITS,
   minGamesFor,
-  mondayOf,
   puntosOf,
+  RETO_GAME_INFO,
+  RETO_GAMES,
+  RETO_GUESSES,
   retoCandidates,
-  retoPoints,
+  retoGameOrder,
   retoSeason,
   retoShareText,
+  SCALE_TEXT,
   seasonReset,
-  shotOfDay,
-  shotOfMedia,
-  SHOTS,
   storedPoints,
-  WEEK_MIX,
-  weekShots,
+  type RetoGame,
   type RetoResult,
 } from "./reto.ts";
-import { guessReto, newRetoRun, publicReto, viewReto, type RetoDay } from "./reto-game.ts";
+import { isRetoDay, isRetoRun, newRetoRun, playReto, publicReto, resumeReto, viewReto, type RetoDay, type RetoMove, type RetoRun, type RetoView } from "./reto-game.ts";
 
 describe("ligas", () => {
   it("8 ligas en orden, de Barrio a GOAT, con su resta (5, 5, 10, 10, 15, 15, 20, 20) y candado solo en Profesional", () => {
@@ -70,52 +77,92 @@ describe("ligas", () => {
   });
 });
 
-describe("lo que vale el Reto", () => {
-  it("por la media: 80+ tiro libre (10), 60-79 de dos (15), <60 triple (20)", () => {
-    assert.equal(shotOfMedia(99), "libre");
-    assert.equal(shotOfMedia(80), "libre");
-    assert.equal(shotOfMedia(79.6), "libre", "la media como se enseña (redondeada)");
-    assert.equal(shotOfMedia(79), "dos");
-    assert.equal(shotOfMedia(60), "dos");
-    assert.equal(shotOfMedia(59), "triple");
-    assert.equal(shotOfMedia(44), "triple");
-    assert.deepEqual([SHOTS.libre.points, SHOTS.dos.points, SHOTS.triple.points], [10, 15, 20]);
+describe("una escala para los cinco juegos (4-dic)", () => {
+  it("adivinar un jugador: +20 a la primera y 2 menos por intento hasta +10; sin acertar, 0", () => {
+    assert.deepEqual(
+      Array.from({ length: RETO_GUESSES }, (_, i) => guessPoints(i + 1, true)),
+      [20, 18, 16, 14, 12, 10]
+    );
+    assert.equal(guessPoints(RETO_GUESSES, true), LAST_GUESS_POINTS);
+    assert.equal(guessPoints(3, false), 0);
+    assert.equal(guessPoints(7, true), 0, "no hay 7.º intento");
+    assert.equal(guessPoints(0, true), 0);
   });
 
-  it("cada pista que necesitas, un punto menos; sin acertar, 0; un acierto nunca da 0", () => {
-    assert.equal(retoPoints("triple", 1, true), 20);
-    assert.equal(retoPoints("triple", 3, true), 18);
-    assert.equal(retoPoints("dos", 2, true), 14);
-    assert.equal(retoPoints("libre", 6, true), 5);
-    assert.equal(retoPoints("triple", 6, false), 0);
-    assert.equal(MAX_RETO_POINTS, 20);
-    for (const shot of ["libre", "dos", "triple"] as const) for (let a = 1; a <= 6; a++) assert.ok(retoPoints(shot, a, true) >= MIN_HIT_POINTS && MIN_HIT_POINTS > 0);
-    // A la primera siempre vale más que con una pista, y así hasta la última
-    for (const shot of ["libre", "dos", "triple"] as const) for (let a = 1; a < 6; a++) assert.ok(retoPoints(shot, a, true) > retoPoints(shot, a + 1, true));
+  it("Carrera con sus equipos a la vista: la mitad (10 a 5), y sigue siendo un acierto", () => {
+    assert.deepEqual(
+      Array.from({ length: RETO_GUESSES }, (_, i) => guessPoints(i + 1, true, true)),
+      [10, 9, 8, 7, 6, 5]
+    );
+    assert.equal(MIN_HIT_POINTS, 5);
   });
 
-  it("cada semana, 3 tiros libres, 3 de dos y 1 triple, en un orden que sale de la clave", () => {
-    for (let seed = 1; seed < 200; seed++) {
-      const week = weekShots(seededRng(seed));
-      assert.equal(week.length, 7);
-      for (const id of ["libre", "dos", "triple"] as const) assert.equal(week.filter((s) => s === id).length, WEEK_MIX[id]);
-    }
-    const days = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
-    const a = days.map((d) => shotOfDay(d, seededRng(42)));
-    assert.deepEqual(a, weekShots(seededRng(42)), "del lunes 7 al domingo 13, en orden");
-    assert.equal(mondayOf("2026-12-13"), "2026-12-07");
-    assert.equal(mondayOf("2026-12-07"), "2026-12-07");
+  it("¿Más o menos?: menos de 5 aciertos es fallo; 5 = +10 y 2 más por acierto hasta +20", () => {
+    assert.deepEqual(
+      Array.from({ length: MAS_QUESTIONS + 1 }, (_, hits) => masPoints(hits)),
+      [0, 0, 0, 0, 0, 10, 12, 14, 16, 18, 20]
+    );
   });
 
-  it("el formato va por día de la semana (nunca por el jugador)", () => {
-    assert.equal(formatOfDay("2026-12-06"), "radar", "domingo");
-    assert.equal(formatOfDay("2026-12-07"), "radar", "lunes");
-    assert.equal(formatOfDay("2026-12-08"), "tiro", "martes");
-    assert.equal(FORMAT_BY_WEEKDAY.filter((f) => f === "tiro").length, 3);
+  it("3×3: menos de 5 casillas es fallo; 5 = +12 y 2 más por casilla hasta +20", () => {
+    assert.deepEqual(
+      Array.from({ length: GRID_CELLS + 1 }, (_, hits) => gridPoints(hits)),
+      [0, 0, 0, 0, 0, 12, 14, 16, 18, 20]
+    );
+    assert.equal(MIN_SCORING_HITS, 5);
+  });
+
+  it("un acierto nunca da 0 ni más de 20; cuanto mejor, más", () => {
+    const hits = [
+      ...Array.from({ length: RETO_GUESSES }, (_, i) => guessPoints(i + 1, true)),
+      ...Array.from({ length: RETO_GUESSES }, (_, i) => guessPoints(i + 1, true, true)),
+      ...[5, 6, 7, 8, 9, 10].map(masPoints),
+      ...[5, 6, 7, 8, 9].map(gridPoints),
+    ];
+    for (const p of hits) assert.ok(p >= MIN_HIT_POINTS && p <= MAX_RETO_POINTS && MIN_HIT_POINTS > 0, String(p));
+    for (let a = 1; a < RETO_GUESSES; a++) assert.ok(guessPoints(a, true) > guessPoints(a + 1, true));
+    for (let h = 5; h < MAS_QUESTIONS; h++) assert.ok(masPoints(h + 1) > masPoints(h));
+    for (let h = 5; h < GRID_CELLS; h++) assert.ok(gridPoints(h + 1) > gridPoints(h));
+    assert.equal(masPoints(MAS_QUESTIONS), MAX_RETO_POINTS);
+    assert.equal(gridPoints(GRID_CELLS), MAX_RETO_POINTS);
+  });
+
+  it("la escala de cada juego, a la vista (texto)", () => {
+    for (const game of RETO_GAMES) assert.ok(SCALE_TEXT[game].includes("+20"), game);
+    assert.ok(SCALE_TEXT.carrera.includes("la mitad"));
   });
 });
 
-describe("quién puede salir", () => {
+describe("el juego de cada día", () => {
+  it("los cinco, cada uno con su nombre", () => {
+    assert.deepEqual([...RETO_GAMES].sort(), ["3x3", "carrera", "mas-o-menos", "radar", "tiro"]);
+    for (const game of RETO_GAMES) assert.ok(RETO_GAME_INFO[game].name.length > 0);
+  });
+
+  it("al azar, sin repetir el de ayer (va el último, solo por si no hay otro)", () => {
+    const firsts = new Map<RetoGame, number>();
+    for (let seed = 1; seed <= 400; seed++) {
+      for (const previous of [null, ...RETO_GAMES]) {
+        const order = retoGameOrder(seededRng(seed), previous);
+        assert.deepEqual([...order].sort(), [...RETO_GAMES].sort(), "los cinco, una vez cada uno");
+        if (previous) {
+          assert.notEqual(order[0], previous);
+          assert.equal(order.at(-1), previous);
+        } else {
+          firsts.set(order[0], (firsts.get(order[0]) ?? 0) + 1);
+        }
+      }
+    }
+    // Sin el de ayer, cualquiera puede salir primero (y más o menos lo mismo: 400 / 5 = 80)
+    for (const game of RETO_GAMES) assert.ok((firsts.get(game) ?? 0) > 40, `${game}: ${firsts.get(game)}`);
+  });
+
+  it("la misma semilla da el mismo orden: todas las instancias eligen lo mismo", () => {
+    assert.deepEqual(retoGameOrder(seededRng(9), "tiro"), retoGameOrder(seededRng(9), "tiro"));
+  });
+});
+
+describe("quién puede salir por su radar o su mapa", () => {
   const rows = [
     { id: 1, media: 92, games: 30, shots: 500 },
     { id: 2, media: 70, games: 30, shots: 300 },
@@ -125,15 +172,14 @@ describe("quién puede salir", () => {
     { id: 6, media: 58, games: 25, shots: 20 },
   ];
 
-  it("solo con media y 10 partidos o más, del tiro del día", () => {
-    assert.deepEqual(retoCandidates(rows, "libre", "radar", new Set()).map((r) => r.id), [1]);
-    assert.deepEqual(retoCandidates(rows, "triple", "radar", new Set()).map((r) => r.id), [3, 6], "el de 9 partidos y el que no ha jugado, fuera");
-    assert.deepEqual(retoCandidates(rows, "triple", "tiro", new Set()).map((r) => r.id), [3], "los días de mapa, con tiros suficientes");
+  it("solo con media y 10 partidos o más; en el mapa, con tiros suficientes", () => {
+    assert.deepEqual(retoCandidates(rows, "radar", new Set()).map((r) => r.id), [1, 2, 3, 6], "el de 9 partidos y el que no ha jugado, fuera");
+    assert.deepEqual(retoCandidates(rows, "tiro", new Set()).map((r) => r.id), [1, 2, 3]);
   });
 
   it("sin repetir en 60 días; si ya han salido todos, entre todos", () => {
-    assert.deepEqual(retoCandidates(rows, "triple", "radar", new Set([3])).map((r) => r.id), [6]);
-    assert.deepEqual(retoCandidates(rows, "triple", "radar", new Set([3, 6])).map((r) => r.id), [3, 6]);
+    assert.deepEqual(retoCandidates(rows, "tiro", new Set([1, 2])).map((r) => r.id), [3]);
+    assert.deepEqual(retoCandidates(rows, "tiro", new Set([1, 2, 3])).map((r) => r.id), [1, 2, 3]);
   });
 
   it("al empezar la temporada, la mitad de los partidos del que más lleva (como mucho 10)", () => {
@@ -147,12 +193,12 @@ describe("puntos", () => {
   const r = (day: string, points: number, game = "reto"): RetoResult => ({ day, game, points });
 
   it("acertar suma; fallar resta lo de la liga en la que estabas; nunca por debajo de 0", () => {
-    const state = puntosOf([r("2026-12-01", 18), r("2026-12-02", 0), r("2026-12-03", 15), r("2026-12-04", 0), r("2026-12-05", 0)]);
+    const state = puntosOf([r("2026-12-01", 18), r("2026-12-02", 0), r("2026-12-03", 12), r("2026-12-04", 0), r("2026-12-05", 0)]);
     assert.deepEqual(
       state.entries.map((e) => e.delta),
-      [18, -5, 15, -5, -5]
+      [18, -5, 12, -5, -5]
     );
-    assert.equal(state.points, 18);
+    assert.equal(state.points, 15);
     assert.equal(puntosOf([r("2026-12-01", 0)]).points, 0);
   });
 
@@ -171,9 +217,9 @@ describe("puntos", () => {
     assert.equal(ligaChange({ before: 40, after: 50 }), 0);
   });
 
-  it("solo el Reto, uno por día", () => {
-    const state = puntosOf([r("2026-12-01", 18), r("2026-12-01", 20), r("2026-12-02", 40, "mas-o-menos")]);
-    assert.equal(state.points, 18);
+  it("solo el Reto, uno por día y nunca más de 20", () => {
+    const state = puntosOf([r("2026-12-01", 18), r("2026-12-01", 20), r("2026-12-02", 40, "mas-o-menos"), r("2026-12-03", 45)]);
+    assert.equal(state.points, 38);
     assert.equal(entryOfDay(state, "2026-12-02"), null);
   });
 
@@ -192,53 +238,196 @@ describe("puntos", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// Lo que vale es secreto hasta acabar
+// Las partidas de los cinco juegos
+
+const DAY = "2026-12-07";
 
 const suspect = (id: number, media: number): Suspect => ({ id, name: `Jugador ${id}`, teamId: 1610612747, team: "LAL", conf: "West", pos: "G", age: 25, cm: 196, media });
-const radarPuzzle = (day: string, target: number): DayPuzzle => ({
+const radarPuzzle = (target: number): RadarPuzzle => ({
   v: 1,
-  day,
+  day: DAY,
   season: "2026-27",
   target,
   radar: { scoring: 70, shooting: 60, playmaking: 55, defense: 50, rebounding: 45, efficiency: 65 },
-  suspects: [suspect(1, 85), suspect(2, 70), suspect(3, 52)],
+  suspects: [suspect(1, 85), suspect(2, 70), suspect(3, 52), suspect(4, 61), suspect(5, 77), suspect(6, 66), suspect(7, 48)],
 });
-const retoDay = (shot: "libre" | "triple", media: number): RetoDay => ({ v: 1, day: "2026-12-07", target: 3, shot, media, format: "radar", radar: radarPuzzle("2026-12-07", 3) });
+const radarDay: RetoDay = { v: 2, day: DAY, target: 3, game: "radar", radar: radarPuzzle(3) };
 
-describe("el secreto", () => {
-  it("lo que ve el cliente antes de jugar no dice lo que vale", () => {
-    const pub = publicReto(retoDay("triple", 52));
-    const text = JSON.stringify(pub);
-    assert.ok(!("shot" in pub) && !("media" in pub) && !("target" in pub));
-    assert.ok(!text.includes("triple") && !text.includes('"target"'));
+function carreraPuzzle(): CarreraPuzzle {
+  const player = (id: number, p: Partial<PlayerRow> = {}): PlayerRow => ({
+    id,
+    name: `Jugador ${id}`,
+    active: true,
+    teamId: 1,
+    position: "Forward",
+    height: "2.11 m",
+    country: "USA",
+    draftYear: 2007,
+    draftNumber: 2,
+    salary: 30_000_000,
+    hasCareer: true,
+    ...p,
+  });
+  const seasons = (playerId: number, count: number, from: number): SeasonRow[] =>
+    Array.from({ length: count }, (_, i) => ({ playerId, season: seasonOf(from + i), teamId: 1, abbr: "OKC", teams: null, age: 20 + i, gp: 70, pts: 20, reb: 7, ast: 5 }));
+  const ids = [1, 2, 3, 4, 5, 6, 7];
+  const built = buildCarrera(
+    { players: ids.map((id) => player(id)), seasons: ids.flatMap((id) => seasons(id, id === 1 ? 7 : 3, 2010)), honours: new Map(), teams: new Map([[1, { abbr: "OKC" }]]) },
+    DAY,
+    new Set(),
+    seededRng(1)
+  );
+  assert.ok(built && built.target === 1, "solo el 1 tiene 5 temporadas o más");
+  return built;
+}
+
+/** Un 3×3 hecho a mano: en la casilla `c` vale el jugador `100 + c`. */
+function gridPuzzle(): GridPuzzle {
+  const team = (id: number): Header => ({ kind: "team", id, abbr: `T${id}`, name: `Equipo ${id}`, also: null });
+  return {
+    v: 1,
+    day: DAY,
+    target: 0,
+    rows: [team(1), team(2), team(3)],
+    cols: [team(4), team(5), team(6)],
+    cells: Array.from({ length: GRID_CELLS }, (_, c) => ({ ids: [100 + c], prior: [1] })),
+    players: Array.from({ length: 20 }, (_, i) => [100 + i, `Histórico ${i}`, 1990, 2005] as [number, string, number, number]),
+  };
+}
+
+/** 10 preguntas: en todas, el segundo jugador tiene más ("mas" acierta). */
+function masQuestions(): Question[] {
+  const side = (id: number, value: number): Side => ({ id, name: `Jugador ${id}`, teamId: 1610612747, team: { abbr: "LAL", color: "#552583", accent: "#fdb927" }, value });
+  return Array.from({ length: MAS_QUESTIONS }, (_, i) => ({ category: "puntos", season: "2026-27", level: "media", a: side(i * 2 + 1, 10), b: side(i * 2 + 2, 20) }));
+}
+
+const days: Record<RetoGame, () => RetoDay> = {
+  radar: () => radarDay,
+  tiro: () => radarDay, // (el mapa de tiro juega igual que el radar: se prueba con `tiro-ciego.test.ts`)
+  carrera: () => {
+    const carrera = carreraPuzzle();
+    return { v: 2, day: DAY, target: carrera.target, game: "carrera", carrera };
+  },
+  "3x3": () => ({ v: 2, day: DAY, target: 0, game: "3x3", grid: gridPuzzle() }),
+  "mas-o-menos": () => ({ v: 2, day: DAY, target: 0, game: "mas-o-menos" }),
+};
+
+/** Juega una lista de jugadas y devuelve la última vista. */
+function playAll(day: RetoDay, moves: RetoMove[], start = 0): { run: RetoRun; view: RetoView } {
+  let run = newRetoRun(day, day.game === "mas-o-menos" ? { questions: masQuestions(), now: start } : undefined);
+  let view = viewReto(run, day);
+  moves.forEach((move, i) => {
+    const result = playReto(run, day, i, move, { now: start + (i + 1) * 1_000 });
+    assert.ok(!("error" in result), `jugada ${i + 1}: ${"error" in result ? result.error : ""}`);
+    run = result.state;
+    view = result.outcome;
+  });
+  return { run, view };
+}
+
+const guess = (player: number, cell: number | null = null): RetoMove => ({ kind: "guess", player, cell });
+const answer = (choice: "mas" | "menos" | null): RetoMove => ({ kind: "answer", choice });
+
+describe("las partidas del Reto", () => {
+  it("radar: acertar a la 2.ª da +18 y los puntos de Adivina no salen", () => {
+    const { view } = playAll(radarDay, [guess(1), guess(3)]);
+    assert.equal(view.finished, true);
+    assert.deepEqual(view.summary && { points: view.summary.points, attempts: view.summary.attempts, rows: view.summary.rows }, { points: 18, attempts: 2, rows: ["xo"] });
+    assert.ok(!("summary" in view.board), "sin los puntos de antes");
   });
 
-  it("dos Retos iguales que valen distinto se ven igual hasta acabar", () => {
-    const cheap = retoDay("libre", 85);
-    const dear = retoDay("triple", 52);
-    let a = newRetoRun(cheap);
-    let b = newRetoRun(dear);
-    for (const [i, guess] of [1, 2].entries()) {
-      const ra = guessReto(a, cheap, i, guess);
-      const rb = guessReto(b, dear, i, guess);
-      assert.ok(!("error" in ra) && !("error" in rb));
-      assert.deepEqual(ra.outcome, rb.outcome, `intento ${i + 1}`);
-      assert.equal(ra.outcome.summary, null);
-      a = ra.state;
-      b = rb.state;
+  it("radar: 6 fallos, 0 puntos (un fallo)", () => {
+    const { view } = playAll(radarDay, [1, 2, 4, 5, 6, 7].map((id) => guess(id)));
+    assert.equal(view.finished, true);
+    assert.equal(view.solved, false);
+    assert.equal(view.summary?.points, 0);
+  });
+
+  it("Carrera: sin equipos, la escala entera; con los equipos a la vista, la mitad (🟨 al compartir)", () => {
+    const day = days.carrera();
+    const plain = playAll(day, [guess(2), guess(1)]).view;
+    assert.equal(plain.summary?.points, 18);
+    const withTeams = playAll(day, [guess(2), { kind: "teams" }, guess(1)]).view;
+    assert.equal(withTeams.summary?.points, 9, "acertado a la 2.ª con los equipos: 18 / 2");
+    assert.equal(withTeams.summary?.withTeams, true);
+    assert.deepEqual(withTeams.summary?.rows, ["xc"]);
+  });
+
+  it("3×3: con menos de 5 casillas, fallo; con 5, +12; con las 9, +20", () => {
+    const day = days["3x3"]();
+    const cells = (good: number) => Array.from({ length: GRID_CELLS }, (_, c) => guess(c < good ? 100 + c : 119 - c, c));
+    const four = playAll(day, cells(4)).view;
+    assert.deepEqual(four.summary && { points: four.summary.points, solved: four.summary.solved, hits: four.summary.hits }, { points: 0, solved: false, hits: 4 });
+    assert.equal(playAll(day, cells(5)).view.summary?.points, 12);
+    const all = playAll(day, cells(9)).view;
+    assert.equal(all.summary?.points, 20);
+    assert.ok(all.game === "3x3" && !("points" in all.board) && !("summary" in all.board), "sin los puntos del 3×3 de las ligas");
+  });
+
+  it("¿Más o menos?: 4 aciertos es fallo; 7 dan +14; la cifra escondida solo sale al responder", () => {
+    const day = days["mas-o-menos"]();
+    const fresh = playAll(day, []).view;
+    assert.ok(fresh.game === "mas-o-menos" && fresh.board.question && !("value" in fresh.board.question.b), "sin la cifra del segundo");
+    const four = playAll(day, [...Array(4).fill(answer("mas")), ...Array(6).fill(answer("menos"))]).view;
+    assert.deepEqual(four.summary && { points: four.summary.points, solved: four.summary.solved }, { points: 0, solved: false });
+    const seven = playAll(day, [...Array(7).fill(answer("mas")), ...Array(3).fill(answer(null))]).view;
+    assert.equal(seven.summary?.points, 14);
+    assert.ok(seven.game === "mas-o-menos" && seven.board.last?.value === 20 && seven.board.last.correct === "mas");
+    assert.ok(seven.game === "mas-o-menos" && seven.board.marks === "oooooooxxx", "una marca por pregunta, para la tira de progreso");
+  });
+
+  it("¿Más o menos?: al seguir una partida cortada, la pregunta en pantalla cuenta como fallo", () => {
+    const day = days["mas-o-menos"]();
+    const { run } = playAll(day, [answer("mas"), answer("mas")]);
+    const later = resumeReto(run, 60_000);
+    assert.equal(later.changed, true);
+    const view = viewReto(later.state, day);
+    assert.ok(view.game === "mas-o-menos" && view.board.answered === 3 && view.board.hits === 2 && view.board.marks === "oox");
+    assert.equal(resumeReto(playAll(radarDay, [guess(1)]).run, 60_000).changed, false, "en los demás, nada");
+  });
+
+  it("una jugada de otro juego no vale (ni gasta nada)", () => {
+    const run = newRetoRun(radarDay);
+    assert.deepEqual(playReto(run, radarDay, 0, answer("mas"), { now: 0 }), { error: "wrong-game" });
+    assert.deepEqual(playReto(run, days["3x3"](), 0, guess(100, 0), { now: 0 }), { error: "wrong-game" });
+    assert.deepEqual(playReto(newRetoRun(days["3x3"]()), days["3x3"](), 0, guess(100), { now: 0 }), { error: "bad-cell" });
+  });
+
+  it("la foto y la partida se comprueban al leerlas de la base de datos", () => {
+    for (const game of RETO_GAMES) {
+      const day = days[game]();
+      assert.ok(isRetoDay(JSON.parse(JSON.stringify(day))), game);
+      assert.ok(isRetoRun(JSON.parse(JSON.stringify(playAll(day, []).run))), game);
     }
-    // Al acertar, ya sí
-    const end = guessReto(b, dear, 2, 3);
-    assert.ok(!("error" in end));
-    assert.deepEqual(end.outcome.summary && { shot: end.outcome.summary.shot, points: end.outcome.summary.points, attempts: end.outcome.summary.attempts }, { shot: "triple", points: 18, attempts: 3 });
-    assert.equal(end.outcome.board.summary, null, "los puntos de Adivina no salen");
+    assert.ok(!isRetoDay({ ...radarDay, v: 1 }), "las fotos de antes (Tarea 8.13) se rehacen");
+    assert.ok(!isRetoDay({ ...radarDay, target: 4 }), "el jugador de la foto es el de su radar");
   });
 
-  it("al compartir: los intentos, nunca los puntos ni el tiro", () => {
-    const text = retoShareText({ day: "2026-12-07", marks: "xxo", solved: true, streakDays: 3, url: "https://hoopmeter.com/juegos" });
-    assert.ok(text.includes("🟥🟥🟩"));
-    for (const word of ["Triple", "triple", "libre", "puntos", "+18", "20"]) assert.ok(!text.includes(word), word);
-    const view = viewReto({ ...newRetoRun(retoDay("triple", 52)), answers: [3] }, retoDay("triple", 52));
-    assert.deepEqual(view.summary?.rows, ["o"]);
+  it("lo que ve el cliente antes de jugar no dice quién es", () => {
+    for (const game of ["radar", "carrera"] as const) {
+      const pub = publicReto(days[game]());
+      assert.ok(!("target" in pub) && !JSON.stringify(pub).includes('"target"'), game);
+    }
+    const carrera = publicReto(days.carrera());
+    assert.ok(carrera.game === "carrera" && carrera.carrera.seasons.every((s) => !("teams" in s)), "la carrera, sin equipos");
+  });
+});
+
+describe("compartir: los intentos, nunca los puntos ni el nombre", () => {
+  const url = "https://hoopmeter.com/juegos";
+
+  it("adivinar: los cuadros y en cuántos intentos", () => {
+    const text = retoShareText({ day: DAY, game: "radar", rows: ["xxo"], solved: true, streakDays: 3, url });
+    assert.ok(text.includes("🟥🟥🟩") && text.includes("Acertado en 3 intentos") && text.includes("Adivina el jugador"));
+    for (const word of ["puntos", "+16", "Jugador"]) assert.ok(!text.includes(word), word);
+    assert.ok(retoShareText({ day: DAY, game: "carrera", rows: ["xc"], solved: true, streakDays: 0, url }).includes("🟥🟨"));
+    assert.ok(retoShareText({ day: DAY, game: "tiro", rows: ["xxxxxx"], solved: false, streakDays: 0, url }).includes("Sin acertar en 6"));
+  });
+
+  it("¿Más o menos? y 3×3: los cuadros y los aciertos", () => {
+    const mas = retoShareText({ day: DAY, game: "mas-o-menos", rows: ["ooxooxooox"], solved: true, streakDays: 0, url });
+    assert.ok(mas.includes("7 de 10") && !mas.includes("+14"));
+    const grid = retoShareText({ day: DAY, game: "3x3", rows: ["oox", "xoo", "ooo"], solved: true, streakDays: 0, url });
+    assert.ok(grid.includes("🟩🟩🟥\n🟥🟩🟩\n🟩🟩🟩") && grid.includes("7 de 9 casillas") && !grid.includes("+16"));
   });
 });

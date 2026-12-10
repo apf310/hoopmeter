@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
 /**
- * Tarea 8.13: fuera de las ligas privadas no se juega a nada más que al Reto del día (`/juegos`). Este reto vuelve como
- * reto de las ligas en la Tarea 8.14; mientras, su dirección lleva a Juegos (temporal: 307).
+ * Tarea 8.17: cada juego se juega solo como el Reto del día, que cada día es uno de los cinco (`/juegos/reto`). Esta
+ * dirección lleva allí (temporal: 307).
  */
 export default function OldChallengePage() {
-  redirect("/juegos");
+  redirect("/juegos/reto");
 }

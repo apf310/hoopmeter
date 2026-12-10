@@ -1,10 +1,9 @@
 // ¿Más o menos? (Tarea 8.2): preguntas, dificultad y partida. Puro y sin dependencias (tests con `node --test`).
 //
-// Reto del día (desde la Tarea 8.14, reto de las ligas privadas): 10 preguntas contrarreloj, distintas en cada partida pero con la misma dificultad para todos (el mismo
-// orden de categorías y la misma banda de diferencia en cada posición). La solución y el reloj viven en el servidor
-// (`mas-o-menos-store.ts` y `/api/juegos/mas-o-menos`): el cliente recibe la cifra escondida solo al responder, y
-// volver a mandar una respuesta devuelve la que ya contó. Así no hay solución que copiar.
-// Modo infinito: sin puntos ni reloj, hasta el primer fallo; ahí sí viajan las cifras y las comprueba el cliente.
+// Desde la Tarea 8.17, uno de los cinco juegos del Reto: 10 preguntas contrarreloj, distintas en cada partida pero con la
+// misma dificultad para todos (el mismo orden de categorías y la misma banda de diferencia en cada posición). La solución
+// y el reloj viven en el servidor (`reto-server.ts` y `/api/juegos/reto`): el cliente recibe la cifra escondida solo al
+// responder, y volver a mandar una respuesta devuelve la que ya contó. Así no hay solución que copiar. Sin modo infinito.
 //
 // Datos: salario de la temporada del GM (solo contratos `confirmed` con cifra exacta), media de 40 a 99 y promedios de
 // la temporada, todo del job diario. Nada depende del último partido: es igual en los tres niveles de spoilers.
@@ -364,20 +363,4 @@ export function isRunState(value: unknown): value is RunState {
     Array.isArray(state.answers) &&
     state.answers.length <= state.questions.length
   );
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Modo infinito: sin puntos ni reloj, hasta el primer fallo
-
-/** Empieza fácil y se pone difícil: 5 fáciles, 10 medias y el resto difíciles. */
-export const endlessLevel = (index: number): Level => (index < 5 ? "facil" : index < 15 ? "media" : "dificil");
-
-export const ENDLESS_BATCH = 20;
-
-/** Una tanda de preguntas desde la posición `from`, de categorías al azar. Viajan con la solución. */
-export function endlessBatch(pool: Pool, from: number, count: number, rng: Rng): Question[] {
-  const available = CATEGORY_ORDER.filter((c) => pool.players.filter((p) => p.values[c] !== undefined).length >= 2);
-  if (available.length === 0) throw new Error("No hay jugadores suficientes para las preguntas");
-  const plan = Array.from({ length: count }, (_, i): Slot => ({ category: pick(available, rng), level: endlessLevel(from + i) }));
-  return buildQuestions(pool, plan, rng);
 }

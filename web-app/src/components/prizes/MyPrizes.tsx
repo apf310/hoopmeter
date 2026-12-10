@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
 import { markSeen, PrizesError, saveShowcase, useMyPrizes } from "@/lib/prizes-client";
-import { FOUNDERS, MIN_ACCOUNT_DAYS, PIECE_IDS, PIECES, showcaseOf, SHOWCASE_SIZE, toggleShowcase, type Piece } from "@/lib/prizes";
+import { AWARDED_PIECES, FOUNDERS, MIN_ACCOUNT_DAYS, PIECES, showcaseOf, SHOWCASE_SIZE, toggleShowcase, type Piece } from "@/lib/prizes";
 import { cn } from "@/lib/utils";
 import { PieceInspector } from "./PieceInspector";
 import { PieceTile } from "./PrizeShowcase";
@@ -56,7 +56,7 @@ export function MyPrizes() {
         <p className="px-4 py-4 text-sm text-red-300 md:px-8">Tus premios no están disponibles ahora mismo. Inténtalo en un rato.</p>
       ) : pieces.length === 0 ? (
         <ul className="grid gap-x-6 gap-y-2 px-4 py-4 text-sm text-slate-300 md:grid-cols-2 md:px-8">
-          {PIECE_IDS.map((id) => (
+          {AWARDED_PIECES.map((id) => (
             <li key={id} className="flex gap-2">
               <span className="w-24 shrink-0 font-display font-bold uppercase tracking-wide" style={{ color: PIECES[id].color }}>
                 {PIECES[id].name}
@@ -65,7 +65,7 @@ export function MyPrizes() {
             </li>
           ))}
           <li className="text-xs text-slate-500 md:col-span-2">
-            El Parqué y la Espiral pueden ganarlos las cuentas con {MIN_ACCOUNT_DAYS} días o más. Si la tuya es de las {FOUNDERS} primeras, al
+            La Espiral pueden ganarla las cuentas con {MIN_ACCOUNT_DAYS} días o más. Si la tuya es de las {FOUNDERS} primeras, al
             cumplir la semana te llega la de Fundador.
           </li>
         </ul>

@@ -1,30 +1,14 @@
-// El 3×3 en el servidor (Tarea 8.10): la foto del día, las partidas y lo puesto en cada casilla. Solo servidor.
+// El 3×3 en el servidor (Tareas 8.10 y 8.17): el tablero del día y lo puesto en cada casilla. Solo servidor.
 //
-// La foto del día (tablero, respuestas de cada casilla y la lista de jugadores) la guarda `game-days.ts` en `game_days`,
-// como Adivina y Carrera oculta: el mismo tablero para todos durante todo el día. Las partidas, en `game_runs`
-// (`game-runs.ts`). Lo puesto en cada casilla (para la rareza) va a `cuadricula_counts` (`backend-data/cuadricula.sql`):
-// solo totales, nada de quién. Sin la clave del GM, todo en la memoria de cada instancia.
+// El tablero (respuestas de cada casilla y la lista de jugadores) lo guarda `game-days.ts` en `game_days` con el id
+// "3x3": el mismo para todos durante todo el día. Desde la Tarea 8.17 solo se juega en el Reto (`reto-server.ts`, que
+// copia este tablero en su foto del día y lleva las partidas). Lo puesto en cada casilla (para la rareza) va a
+// `cuadricula_counts` (`backend-data/cuadricula.sql`): solo totales, nada de quién. Sin la clave del GM, todo en la
+// memoria de cada instancia.
 import { readFile } from "node:fs/promises";
-import {
-  buildPuzzle,
-  guessRun,
-  isCuadriculaRun,
-  newRun,
-  runScore,
-  viewRun,
-  isDayPuzzle,
-  withCurrentTeams,
-  type CellCounts,
-  type CuadriculaRun,
-  type DayPuzzle,
-  type Facts,
-  type GridPlayer,
-  type GuessError,
-  type RunView,
-} from "./cuadricula";
+import { buildPuzzle, isDayPuzzle, withCurrentTeams, type CellCounts, type DayPuzzle, type Facts, type GridPlayer } from "./cuadricula";
 import { createDayStore } from "./game-days";
-import { withReceipt } from "./game-receipt";
-import { callGameDb, createRunStore, gameSecret } from "./game-runs";
+import { callGameDb, gameSecret } from "./game-runs";
 import { selectPages } from "./queries";
 import { getSupabase } from "./supabase";
 
@@ -117,7 +101,8 @@ export async function getCounts(day: string): Promise<CellCounts> {
   return cached?.value ?? new Map();
 }
 
-async function addCount(day: string, cell: number, player: number) {
+/** Suma un acierto a lo puesto en esa casilla (solo las jugadas que se guardan: nunca un reenvío). */
+export async function addCount(day: string, cell: number, player: number) {
   // En memoria al momento (la siguiente lectura de la base de datos ya lo traerá)
   let entry = counts.get(day);
   if (!entry) {
@@ -134,71 +119,4 @@ async function addCount(day: string, cell: number, player: number) {
   } catch (error) {
     console.error("[juegos/3x3] rareza no guardada:", error instanceof Error ? error.message : error);
   }
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Partidas
-
-const runs = createRunStore<CuadriculaRun>(GAME, {
-  isState: isCuadriculaRun,
-  score: (state) => {
-    const { points, finished } = runScore(state);
-    return { score: points, totalMs: 0, finished };
-  },
-});
-
-export type StoredView = { run: string; view: RunView; puzzle: DayPuzzle };
-
-/** Acabada: con su recibo, para pasarla a la cuenta (Tarea 8.5); con la cuenta si se empezó con sesión (8.6). */
-const signed = (run: string, view: RunView): RunView =>
-  view.summary ? { ...view, summary: withReceipt(view.summary, { run, game: GAME, day: view.day, user: runs.userOf(run) }) } : view;
-
-/** Una partida guardada con lo que se ve de ella; null si ya no existe. */
-export async function getRun(id: string): Promise<StoredView | null> {
-  const state = await runs.get(id);
-  if (!state) return null;
-  const puzzle = await getPuzzle(state.day);
-  const view = viewRun(state, puzzle, state.answers.length >= puzzle.cells.length ? await getCounts(state.day) : undefined);
-  return { run: id, view: signed(id, view), puzzle };
-}
-
-export type GuessResult = StoredView | { error: GuessError | "not-found" | "conflict" };
-
-/**
- * Intento `index`: `playerId` en la casilla `cell`. Sin partida (`run` null), la empieza con el tablero de `day`, que
- * tiene que ser el de hoy (cambia a las 7:00).
- */
-export async function guess(
-  run: string | null,
-  day: string,
-  index: number,
-  cell: number,
-  playerId: number,
-  user: string | null = null
-): Promise<GuessResult> {
-  let id = run;
-  if (id === null) {
-    if (index !== 0) return { error: "not-found" };
-    const puzzle = await getPuzzle(day);
-    const created = await runs.create(newRun(puzzle), user);
-    id = created.id;
-    // Con sesión, la de hoy de esta cuenta (empezada en otro dispositivo, Tarea 8.6): se sigue en ella, sin esta jugada
-    if (created.existing) return (await getRun(id)) ?? { error: "not-found" };
-  }
-  const state = await runs.get(id, { fresh: false });
-  if (!state) return { error: "not-found" };
-  const [puzzle, cellCounts] = await Promise.all([getPuzzle(state.day), getCounts(state.day)]);
-  // Solo cuenta para la rareza la jugada que se guarda (no un reenvío ni la que pierde frente a otra petición)
-  let fresh = false;
-  const result = await runs.play(id, (s) => {
-    const applied = guessRun(s, puzzle, index, cell, playerId, cellCounts);
-    fresh = !("error" in applied) && applied.changed;
-    return applied;
-  });
-  if ("error" in result) return result;
-  if (fresh && result.outcome.cells[cell]?.hit) await addCount(state.day, cell, playerId);
-  // Al acabar, las más puestas de cada casilla (con la que se acaba de poner)
-  const finalState = result.outcome.finished ? await runs.get(id, { fresh: false }) : null;
-  const view = finalState ? viewRun(finalState, puzzle, await getCounts(state.day)) : result.outcome;
-  return { run: id, view: signed(id, view), puzzle };
 }

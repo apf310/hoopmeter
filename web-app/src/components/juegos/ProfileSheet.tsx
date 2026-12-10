@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Flame, X } from "lucide-react";
 import { PrizeShowcase } from "@/components/prizes/PrizeShowcase";
 import { PortalContainer } from "@/components/ui/portal-container";
-import { useSpoilerLevel } from "@/context/SpoilerContext";
 import { useModalDialog } from "@/lib/dialogs";
 import { rankText, sinceText, type Profile } from "@/lib/ranking";
 import { loadProfile, RankingError } from "@/lib/ranking-client";
@@ -15,28 +14,25 @@ import { BallIcon, LigaArt } from "./liga/LigaArt";
 /**
  * El perfil de un alias al tocarlo en el ranking (Tarea 8.6): su liga y sus puntos del Reto (Tarea 8.13), su racha, desde
  * cuándo juega, su puesto en el general y su vitrina con tres piezas (Tarea 8.7). Hoja inferior en el móvil, panel lateral
- * en el escritorio. Solo lo público: nunca nada de Google.
+ * en el escritorio. Solo lo público: nunca nada de Google. Igual en los tres niveles de spoilers.
  */
 export function ProfileSheet({ alias, onClose }: { alias: string; onClose: () => void }) {
   // Las ventanas que se abren desde la vitrina se abren dentro (`PortalContainer`)
   const { dialog, props } = useModalDialog(onClose);
-  // Con el nivel: sus puestos llevan la Porra (Tarea 8.8), al día solo en el Nivel 3
-  const level = useSpoilerLevel();
-  const key = `${alias}|${level}`;
-  const [loaded, setLoaded] = useState<{ key: string; profile: Profile | null; failure: string | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ alias: string; profile: Profile | null; failure: string | null } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    loadProfile(alias, level).then(
-      (profile) => !cancelled && setLoaded({ key, profile, failure: null }),
-      (error) => !cancelled && setLoaded({ key, profile: null, failure: error instanceof RankingError ? error.message : "No se ha podido conectar." })
+    loadProfile(alias).then(
+      (profile) => !cancelled && setLoaded({ alias, profile, failure: null }),
+      (error) => !cancelled && setLoaded({ alias, profile: null, failure: error instanceof RankingError ? error.message : "No se ha podido conectar." })
     );
     return () => {
       cancelled = true;
     };
-  }, [alias, level, key]);
+  }, [alias]);
 
-  const current = loaded?.key === key ? loaded : null;
+  const current = loaded?.alias === alias ? loaded : null;
   const profile = current?.profile ?? null;
   const liga = profile ? (LIGAS.find((l) => l.id === profile.liga) ?? null) : null;
 

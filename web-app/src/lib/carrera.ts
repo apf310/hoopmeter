@@ -4,9 +4,9 @@
 // mitad figuras en activo, siempre con cinco temporadas o más y sin repetir en dos meses. Se ve su carrera temporada a
 // temporada (edad, partidos, puntos, rebotes y asistencias), sin nombre ni equipos, y hay 6 intentos: cada fallo
 // destapa una pista (posición y altura, país, draft, palmarés e iniciales). "Con equipos o sin ellos": sus equipos se
-// pueden ver en cualquier momento a cambio de la mitad de los puntos. La solución, las pistas que tocan, el número de
-// intento y los puntos viven en el servidor (`carrera-store.ts` y `/api/juegos/carrera`); como la solución es la misma
-// para todos y se podría copiar, da 20 puntos como mucho y nunca premio de campeón (Tarea 8.6).
+// pueden ver en cualquier momento a cambio de la mitad de los puntos. Desde la Tarea 8.17, uno de los juegos del Reto: la
+// solución, las pistas que tocan, el número de intento y los puntos (la escala del Reto) viven en el servidor
+// (`reto-server.ts` y `/api/juegos/reto`).
 //
 // Todo sale de la "foto del día" que congela el servidor al empezar el día (las temporadas del job diario de ese
 // momento): nada depende del último partido, igual en los tres niveles de spoilers.

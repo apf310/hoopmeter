@@ -6,9 +6,9 @@
 // equipo). 9 intentos, uno por casilla: fallar la gasta. Un jugador vale para una sola casilla.
 //
 // Rareza: qué parte de la gente ha puesto a ese jugador en esa casilla. Mientras juegan pocos se estima con lo conocido
-// que es cada uno (`fame`), así que quien juega a las 7:00 no sale perdiendo. Puntos (20 como mucho, Tarea 8.6): 2 por
-// acierto y 1 por cada "joya" (acierto que pone menos del 5 % de la gente), hasta 2. La rareza de cada respuesta se
-// congela al darla: lo que hagan después los demás no cambia los puntos.
+// que es cada uno (`fame`), así que quien juega a las 7:00 no sale perdiendo. Una "joya" es un acierto que pone menos
+// del 5 % de la gente. La rareza de cada respuesta se congela al darla. Desde la Tarea 8.17, uno de los juegos del Reto:
+// los puntos son los suyos (`gridPoints` en `reto.ts`; las joyas no puntúan) y la partida, la de `reto-server.ts`.
 //
 // Datos: los ~5.200 jugadores de la historia (`cuadricula_players`, `backend-data/extractors/fetch_cuadricula.py`) con sus
 // franquicias, premios, mejor temporada y totales; la "foto del día" los congela (`cuadricula-store.ts`). Nada depende del

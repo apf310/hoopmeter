@@ -7,7 +7,6 @@
 import { useSyncExternalStore } from "react";
 import { mergeAccountResults } from "@/lib/account";
 import {
-  addEndless,
   addResult,
   addRun,
   challengeDay,
@@ -109,17 +108,10 @@ export function forgetReceipts(sent: ReadonlySet<string>) {
   if (next !== prev) save(next);
 }
 
-/** Apunta el número de la partida de hoy de un reto, para seguirla al volver (el Reto, Carrera oculta, 3×3). */
+/** Apunta el número de la partida de hoy del Reto, para seguirla al volver. */
 export function recordRun(game: ChallengeId, open: OpenRun) {
   const prev = snapshot();
   const next = addRun(prev, game, open);
-  if (next !== prev) save(next);
-}
-
-/** Apunta una racha del modo infinito de ¿Más o menos? si es récord. */
-export function recordEndless(streak: number) {
-  const prev = snapshot();
-  const next = addEndless(prev, streak);
   if (next !== prev) save(next);
 }
 

@@ -2,14 +2,16 @@
 // fecha grabados y el dibujo sacado de los resultados de quien la gana. Puro y sin dependencias de React (tests con
 // `node --test`); el reparto está en `backend-data/premios.sql` y el 3D en `components/prizes/`.
 //
-//   Parqué     semana     el campeón de la semana de cada liga privada de 5 o más (también las abiertas)
-//   Espiral    temporada  el podio del ranking general (puntos del Reto) y el campeón de cada liga con amigos de 5 o más
+//   Parqué     semana     el campeón de la semana de cada liga privada de 5 o más (también las abiertas). Tarea 8.18:
+//                         ya no se reparte (fuera las ligas); las que se ganaron se siguen viendo
+//   Espiral    temporada  el podio del ranking general (puntos del Reto). La de una liga con amigos (de acero) tampoco
+//                         se reparte desde la Tarea 8.18
 //   Cancha     liga       el diorama de una liga del Reto, la primera vez que llegas en cada temporada
 //   Fundador   lanzamiento las 500 primeras cuentas, numeradas por orden de alta
 //   Constancia racha      30 y 100 días seguidos, una vez por temporada cada una
 //
-// El Parqué y la Espiral pueden ganarlos las cuentas con una semana o más al cierre del periodo (si el primero no la
-// tiene, pasa al siguiente). Desde la Porra (Tarea 8.8), cada periodo se reparte 48 h después de cerrar: para entonces
+// La Espiral pueden ganarla las cuentas con una semana o más al cierre de la temporada (si el primero no la tiene, pasa
+// al siguiente). Desde la Porra (Tarea 8.8), cada periodo se reparte 48 h después de cerrar: para entonces
 // ya ha empezado la jornada siguiente y nada destripa la Porra de una noche. Por eso las piezas se ven igual en los
 // tres niveles de spoilers.
 import { formatPoints, isLigaId, LIGAS, ligaIndexOf, ligaWithId, puntosOf, retoSeason, type Liga, type RetoResult } from "./reto.ts";
@@ -32,8 +34,8 @@ export type PieceInfo = {
 };
 
 export const PIECES: Readonly<Record<PieceId, PieceInfo>> = {
-  parque: { id: "parque", name: "Parqué", when: "Semana", who: "El campeón de la semana de cada liga de 5 o más", rare: "Una por liga y semana", glow: "rgba(245,195,92,.26)", color: "#fcd34d" },
-  espiral: { id: "espiral", name: "Espiral", when: "Temporada", who: "El podio del ranking general y el campeón de cada liga con amigos de 5 o más", rare: "La de oro, una sola al año", glow: "rgba(249,115,22,.3)", color: "#fb923c" },
+  parque: { id: "parque", name: "Parqué", when: "Semana", who: "El campeón de la semana de una liga privada (ya no se reparte)", rare: "Una por liga y semana", glow: "rgba(245,195,92,.26)", color: "#fcd34d" },
+  espiral: { id: "espiral", name: "Espiral", when: "Temporada", who: "El podio de la temporada en el ranking general", rare: "La de oro, una sola al año", glow: "rgba(249,115,22,.3)", color: "#fb923c" },
   cancha: { id: "cancha", name: "Cancha", when: "Liga", who: "Quien llega a una liga del Reto (la primera vez cada temporada)", rare: "Una por liga y temporada", glow: "rgba(134,239,172,.26)", color: "#86efac" },
   fundador: { id: "fundador", name: "Fundador", when: "Lanzamiento", who: "Las 500 primeras cuentas", rare: "500 numeradas", glow: "rgba(45,212,191,.22)", color: "#5eead4" },
   constancia: { id: "constancia", name: "Constancia", when: "Racha", who: "Quien juega 30 o 100 días seguidos", rare: "Abierta a todos", glow: "rgba(255,106,19,.3)", color: "#fdba74" },
@@ -41,9 +43,11 @@ export const PIECES: Readonly<Record<PieceId, PieceInfo>> = {
 
 /** Las piezas en el orden en que se explican. */
 export const PIECE_IDS = Object.keys(PIECES) as PieceId[];
+/** Las que aún se reparten (Tarea 8.18: el Parqué era de las ligas privadas). */
+export const AWARDED_PIECES: readonly PieceId[] = PIECE_IDS.filter((id) => id !== "parque");
 export const isPieceId = (value: unknown): value is PieceId => typeof value === "string" && value in PIECES;
 
-/** El Parqué y la Espiral: pueden ganarlos las cuentas con una semana o más al cierre del periodo. */
+/** La Espiral (y antes el Parqué): pueden ganarla las cuentas con una semana o más al cierre del periodo. */
 export const MIN_ACCOUNT_DAYS = 7;
 export const FOUNDERS = 500;
 export const STREAK_TARGETS = [30, 100] as const;

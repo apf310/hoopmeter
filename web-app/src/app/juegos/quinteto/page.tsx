@@ -1,41 +1,9 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { Quinteto } from "@/components/juegos/Quinteto";
-import { LeagueGate } from "@/components/juegos/liga/LeagueGate";
-import type { TeamLite } from "@/lib/game-day";
-import { getTeams } from "@/lib/queries";
-import { pageMetadata } from "@/lib/seo";
-import { teamAccent } from "@/lib/team-colors";
-
-export const metadata: Metadata = {
-  ...pageMetadata({
-    title: "El Quinteto NBA: cinco jugadores de esta noche",
-    description: "Cinco jugadores de esta noche con sus salarios reales y un tope: uno de los retos de tus ligas de Hoopmeter, sin spoilers.",
-    path: "/juegos/quinteto",
-  }),
-  // Tarea 8.14: se juega desde una liga (el código va detrás de "#"); nada que buscar en Google
-  robots: { index: false, follow: true },
-};
+import { redirect } from "next/navigation";
 
 /**
- * Reto de noche de las ligas privadas (Tarea 8.14), el mismo en todas: lo que eliges cuenta en todas tus ligas. El HTML
- * solo lleva los datos fijos de los 30 equipos (nunca un `Team`, que trae la clasificación al día); lo de cada noche llega
- * de su API con el nivel de spoilers.
+ * Tarea 8.18: el Quinteto ya no está en la app (su código vuelve del historial de git cuando toque y sus tablas siguen en la
+ * base de datos). Esta dirección lleva a Juegos (temporal: 307).
  */
-export default function Page() {
-  return (
-    // El fondo y el ancho de la pantalla los pone `juegos/layout.tsx` (rediseño arcade)
-    <>
-      <LeagueGate game="quinteto">
-        <Suspense fallback={<Quinteto teams={[]} />}>
-          <WithTeams />
-        </Suspense>
-      </LeagueGate>
-    </>
-  );
-}
-
-async function WithTeams() {
-  const teams: TeamLite[] = (await getTeams()).map((t) => ({ id: t.id, name: t.name, abbreviation: t.abbreviation, accent: teamAccent(t) }));
-  return <Quinteto teams={teams} />;
+export default function RetiredPage() {
+  redirect("/juegos");
 }
