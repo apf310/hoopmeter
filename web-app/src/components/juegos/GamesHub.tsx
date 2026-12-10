@@ -15,14 +15,13 @@ import { cn } from "@/lib/utils";
 import { ArcadeChip, ArcadeHeader, CheckGem } from "./arcade/ArcadeHeader";
 import { arcadeButton, arcadeKicker, arcadePanel } from "./arcade/ui";
 import { LeagueBar } from "./liga/LeagueBar";
-import { LeagueRoad } from "./liga/LeagueRoad";
 import { BallIcon } from "./liga/LigaArt";
 import { GameArt } from "./reto/GameArt";
 import { hasSession, useBoard } from "./RankingBoard";
 
 /**
- * Juegos (Tareas 8.13, 8.17 y 8.18): tu liga (diorama, puntos y la barra con el balón; al tocarla, el camino de las 8
- * ligas), el Reto del día y el ranking general con tu puesto (Tarea 8.18: en lugar de las ligas privadas). Sin jugar, el
+ * Juegos (Tareas 8.13, 8.17 y 8.18): tu liga (diorama, puntos y la barra con el balón; al tocarla, las ligas en 3D de
+ * la Tarea 8.19), el Reto del día y el ranking general con tu puesto (Tarea 8.18: en lugar de las ligas privadas). Sin jugar, el
  * Reto ocupa el centro con solo el juego que toca hoy (su nombre y su dibujo) y "Jugar"; jugado, se queda en una línea.
  * El HTML es el mismo para todos: lo tuyo (y el juego de hoy) se pinta después, en huecos del mismo tamaño. Nada depende
  * de partidos: igual en los tres niveles de spoilers.
@@ -30,7 +29,6 @@ import { hasSession, useBoard } from "./RankingBoard";
 export function GamesHub() {
   const clock = useChallengeClock();
   const progress = useGamesProgress();
-  const [road, setRoad] = useState(false);
   const day = clock?.day ?? null;
 
   const known = progress !== null && day !== null;
@@ -64,7 +62,7 @@ export function GamesHub() {
       />
 
       <NewPrizeBanner />
-      <LeagueBar points={puntos?.points ?? null} onOpen={() => setRoad(true)} />
+      <LeagueBar points={puntos?.points ?? null} href="/juegos/ligas" />
 
       {!known || (!today && todayGame === undefined) ? (
         <RetoSkeleton />
@@ -81,7 +79,6 @@ export function GamesHub() {
         <GamesAccountLine />
       </div>
 
-      {road && <LeagueRoad points={puntos?.points ?? null} onClose={() => setRoad(false)} />}
     </>
   );
 }

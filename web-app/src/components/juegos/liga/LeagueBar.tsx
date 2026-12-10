@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { ChevronRight, Crown, Lock } from "lucide-react";
 import { formatPoints, LIGAS, ligaOf, signedPoints, type Liga } from "@/lib/reto";
 import { cn } from "@/lib/utils";
@@ -51,9 +52,9 @@ function useCountUp(target: number, instant: boolean): number {
  * La barra de tu liga (Tarea 8.13): arriba, el diorama de la liga y tus puntos; abajo, la barra de la liga con el balón
  * donde estás, los puntos con los que se entra a la izquierda y los de la siguiente a la derecha. Con `from` (al acabar
  * el Reto), el balón sale de ahí y va hasta `points` y, si cambia de liga, lo anuncia a pantalla completa antes de pintar
- * la nueva. Al tocarla, `onOpen` (el recorrido por las ligas). Mismo alto mientras no se sabe (`points` null).
+ * la nueva. Con `href`, es un enlace (a las ligas en 3D, Tarea 8.19). Mismo alto mientras no se sabe (`points` null).
  */
-export function LeagueBar({ points, from = null, onOpen, className }: { points: number | null; from?: number | null; onOpen?: () => void; className?: string }) {
+export function LeagueBar({ points, from = null, href, className }: { points: number | null; from?: number | null; href?: string; className?: string }) {
   const [frame, setFrame] = useState<Frame | null>(() => (points === null ? null : frameOf(from ?? points)));
   const [change, setChange] = useState<{ liga: Liga; dir: 1 | -1; points: number } | null>(null);
   const [delta, setDelta] = useState<number | null>(null);
@@ -105,13 +106,10 @@ export function LeagueBar({ points, from = null, onOpen, className }: { points: 
 
   return (
     <section aria-label="Tu liga" className={cn("px-3 pt-3 md:px-6", className)}>
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={!onOpen}
-        aria-label={liga ? `Tu liga: ${liga.name}, ${formatPoints(frame!.value)} puntos. Ver todas las ligas` : "Tu liga"}
-        className={cn(arcadePanel({ tone: "custom" }), "block w-full text-left outline-none transition-[filter] enabled:hover:brightness-110 focus-visible:ring-4 focus-visible:ring-white/60")}
-        style={toneStyle(liga?.color ?? "#475569")}
+      <BarShell
+        href={href}
+        label={liga ? `Tu liga: ${liga.name}, ${formatPoints(frame!.value)} puntos${href ? ". Ver todas las ligas" : ""}` : "Tu liga"}
+        color={liga?.color ?? "#475569"}
       >
         <div className="flex items-center gap-3 px-3 pt-3 md:gap-5 md:px-5 md:pt-4">
           {liga ? (
@@ -131,7 +129,7 @@ export function LeagueBar({ points, from = null, onOpen, className }: { points: 
               <span className="arcade-text text-sm font-bold tracking-wider text-slate-200">puntos</span>
             </p>
           </div>
-          {onOpen && <ChevronRight aria-hidden className="size-6 shrink-0 text-white/70" strokeWidth={3} />}
+          {href && <ChevronRight aria-hidden className="size-6 shrink-0 text-white/70" strokeWidth={3} />}
         </div>
 
         {/* El camino de la liga: emblema de la tuya, barra gruesa con hitos y emblema de la siguiente */}
@@ -203,7 +201,7 @@ export function LeagueBar({ points, from = null, onOpen, className }: { points: 
             <span className="truncate">{next ? `${formatPoints(next.from)} · ${next.name}` : liga ? "Lo más alto" : ""}</span>
           </div>
         </div>
-      </button>
+      </BarShell>
 
       {change && (
         <LeagueChange
@@ -217,5 +215,19 @@ export function LeagueBar({ points, from = null, onOpen, className }: { points: 
         />
       )}
     </section>
+  );
+}
+
+/** El marco de la barra: un enlace a las ligas o, sin `href`, solo el panel. */
+function BarShell({ href, label, color, children }: { href?: string; label: string; color: string; children: ReactNode }) {
+  const className = cn(arcadePanel({ tone: "custom" }), "block w-full text-left outline-none", href && "transition-[filter] hover:brightness-110 focus-visible:ring-4 focus-visible:ring-white/60");
+  return href ? (
+    <Link href={href} aria-label={label} className={className} style={toneStyle(color)}>
+      {children}
+    </Link>
+  ) : (
+    <div role="group" aria-label={label} className={className} style={toneStyle(color)}>
+      {children}
+    </div>
   );
 }
