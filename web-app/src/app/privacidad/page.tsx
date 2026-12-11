@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteDeviceData } from "@/components/legal/DeleteDeviceData";
 import { LegalPage, LegalSection } from "@/components/legal/LegalPage";
+import { PHOTO_TRIES_PER_DAY, REPORTS_TO_REMOVE } from "@/lib/avatars";
 import { DEVICE_DATA, LEGAL, mailto } from "@/lib/legal";
 import { pageMetadata } from "@/lib/seo";
 
@@ -26,6 +27,7 @@ const WHERE_LABEL = { cookie: "Cookie", localStorage: "Almacenamiento local", se
  * Tarea 8.12: el Pasaporte (`pasaporte.sql`): los partidos que marcas como vistos y tu nota, en el dispositivo y en la cuenta.
  * Tarea 8.18: fuera de la app las ligas privadas y abiertas, la Porra y el Quinteto; lo que guardaron sigue en la cuenta,
  * sin usarse, hasta que se borra (la base de datos se queda como está).
+ * Tarea 8.22: imagen de perfil (un dibujo o una foto propia que revisa Gemini antes de publicarla) y sus denuncias.
  */
 export default function PrivacyPage() {
   return (
@@ -35,7 +37,8 @@ export default function PrivacyPage() {
           <li>
             <strong>La cuenta es opcional:</strong> sin ella no te pedimos nombre, email ni teléfono y no sabemos quién eres.
             Si la creas (con Google), guardamos tu email, tu alias, tus resultados de los juegos, tus premios, tus favoritos y
-            tu pasaporte, y la puedes borrar cuando quieras. En el ranking la gente ve tu alias, nunca tu email, tu nombre ni tu foto.
+            tu pasaporte, y la puedes borrar cuando quieras. En el ranking la gente ve tu alias y tu imagen (un dibujo o la foto
+            que tú subas), nunca tu email, tu nombre ni tu foto de Google.
           </li>
           <li>
             <strong>Sin publicidad y sin cookies de terceros.</strong> No vendemos ni cedemos datos.
@@ -92,6 +95,11 @@ export default function PrivacyPage() {
           memoria durante un minuto; nunca se guarda.
         </p>
         <p>
+          <strong>Foto de perfil (solo si subes una).</strong> Tu dispositivo la recorta y la reduce a 192 píxeles antes de
+          enviarla. Antes de publicarla, la enviamos sola (sin tu alias ni nada que diga de quién es) a Google (Gemini API)
+          para que una IA compruebe que se puede enseñar a todo el mundo; si no pasa la revisión, no se guarda.
+        </p>
+        <p>
           <strong>Juegos.</strong> Para que nadie pueda hacer trampas, los retos los pone y los corrige nuestro servidor: cada
           partida (en el Reto del día y en Carrera oculta, los jugadores que dices y, en Carrera oculta, si has visto los
           equipos; en ¿Más o menos?, sus preguntas, tus respuestas y lo que tardas en cada una; en el 3×3, los jugadores que pones
@@ -111,7 +119,8 @@ export default function PrivacyPage() {
           Nosotros solo usamos el email para decirte con qué cuenta has entrado; el nombre y la foto no los usamos ni los
           enseñamos nunca. Además guardamos el alias que eliges, la fecha de alta, tus resultados de los juegos (día, reto,
           puntos, tiempo de respuesta, los cuadros para compartir y si puntúa en el ranking), tus puntos del Reto de la
-          temporada (para el ranking general y tu liga), tus premios (con el dibujo que sale de tus resultados), tus favoritos y tu
+          temporada (para el ranking general y tu liga), tus premios (con el dibujo que sale de tus resultados), tu imagen de
+          perfil (el dibujo que eliges o la foto que subes, con cuántas has probado hoy), las fotos que denuncias, tus favoritos y tu
           pasaporte (los partidos que marcas como vistos, tu nota de cada uno y tus insignias). Las ligas privadas, la Porra y el
           Quinteto ya no están en la app: lo que guardaron de ti sigue en tu cuenta, sin usarse, hasta que la borres. Base legal: darte el servicio que pides al crearla (art. 6.1.b del RGPD). Se borra todo al borrar la
           cuenta y, si entras con Google y no llegas a elegir alias, lo que dio Google se borra a los 7 días. Más
@@ -184,7 +193,7 @@ export default function PrivacyPage() {
             <strong>Vercel</strong>: alojamiento de la web y estadísticas de visitas (Web Analytics).
           </li>
           <li>
-            <strong>Supabase</strong>: base de datos y acceso a las cuentas, en la Unión Europea (Fráncfort): cuentas, ranking
+            <strong>Supabase</strong>: base de datos y acceso a las cuentas, en la Unión Europea (Fráncfort): cuentas (con tu foto de perfil, si subes una), ranking
             y ligas, suscripciones del aviso de la mañana, registro de errores, evaluaciones del GM y partidas de los juegos (estas
             tres, sin datos tuyos).
           </li>
@@ -193,7 +202,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Google</strong>: inicio de sesión con Google (si creas una cuenta, con su propia política de
-            privacidad), Gemini API (evaluación del GM, sin datos tuyos) y Firebase Cloud Messaging (avisos en Android).
+            privacidad), Gemini API (evaluación del GM, sin datos tuyos, y revisión de la foto de perfil si subes una) y
+            Firebase Cloud Messaging (avisos en Android).
           </li>
         </ul>
         <p>
@@ -229,10 +239,18 @@ export default function PrivacyPage() {
             dentro de una app). Hace falta tener al menos <strong>{LEGAL.minAge} años</strong>.
           </li>
           <li>
-            Lo que ve la gente es <strong>tu alias</strong>: en el ranking, con tus puntos, tu puesto y tu liga; al tocarlo,
+            Lo que ve la gente es <strong>tu alias y tu imagen</strong>: en el ranking, con tus puntos, tu puesto y tu liga; al tocarlo,
             tu perfil (tu liga y tus puntos, tu racha, el mes en que te diste de alta y tu puesto en el ranking general). Nunca tu email, tu
-            nombre ni tu foto. El alias no puede llevar insultos ni parecer de Hoopmeter, y se puede cambiar una vez por
+            nombre ni tu foto de Google. El alias no puede llevar insultos ni parecer de Hoopmeter, y se puede cambiar una vez por
             semana.
+          </li>
+          <li>
+            <strong>Imagen de perfil:</strong> por defecto, la inicial de tu alias; puedes elegir uno de nuestros dibujos o subir
+            una foto. La foto la revisa una IA (Gemini, de Google) antes de publicarse, sin saber de quién es, y no se aceptan
+            desnudos, violencia, odio, drogas, gestos obscenos ni textos con insultos o datos personales. Puedes probar{" "}
+            {PHOTO_TRIES_PER_DAY} fotos al día. Cualquiera con cuenta puede denunciarla desde tu perfil (guardamos quién la
+            denunció y cuándo, sin enseñarlo a nadie): con {REPORTS_TO_REMOVE} denuncias se quita sola y no puedes subir otra
+            en una semana. Al cambiarla o quitarla, la anterior se borra al momento.
           </li>
           <li>
             Solo puntúan en el ranking las partidas que empiezas con la sesión abierta. Lo que jugaste antes de tener cuenta
@@ -262,7 +280,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             La borras tú mismo desde <Link href="/cuenta">Tu cuenta</Link>: se borran al momento tu alias, tus resultados,
-            tu sitio en el ranking, tus premios, tu pasaporte, tus favoritos de la cuenta, lo que guardaron tus ligas, tu Porra y tus quintetos y lo que dio Google. Lo de tu dispositivo se queda hasta que lo borres arriba.
+            tu sitio en el ranking, tus premios, tu imagen de perfil, las denuncias que hiciste, tu pasaporte, tus favoritos de la cuenta, lo que guardaron tus ligas, tu Porra y tus quintetos y lo que dio Google. Lo de tu dispositivo se queda hasta que lo borres arriba.
           </li>
           <li>El nivel de spoilers nunca se guarda en la cuenta: la app sigue abriéndose siempre en «Todo oculto».</li>
         </ul>

@@ -21,7 +21,7 @@ export const LEGAL = {
 } as const;
 
 /** Fecha de la última versión de los textos (ISO). */
-export const LEGAL_UPDATED = "2026-12-10";
+export const LEGAL_UPDATED = "2026-12-11";
 
 export const LEGAL_PAGES = [
   { href: "/acerca", label: "Acerca de" },

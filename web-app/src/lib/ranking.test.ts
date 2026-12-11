@@ -55,7 +55,7 @@ describe("qué puntúa", () => {
 });
 
 describe("la tabla", () => {
-  const row = (rank: number, me = false): BoardRow => ({ rank, alias: `a${rank}`, points: 100 - rank, liga: "profesional", me });
+  const row = (rank: number, me = false): BoardRow => ({ rank, alias: `a${rank}`, points: 100 - rank, liga: "profesional", avatar: null, me });
   const shape = (rows: BoardRow[]) => {
     const { podium, lines } = boardSections(rows);
     return { podium: podium.map((r) => r.rank), lines: lines.map((l) => ("gap" in l ? "···" : l.rank)) };

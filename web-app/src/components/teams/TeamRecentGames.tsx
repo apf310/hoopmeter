@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { PureScoreBadge } from "@/components/games/PureScoreBadge";
+import { HiddenScoreBadge, PureScoreBadge } from "@/components/games/PureScoreBadge";
 import { onLevelIntent, useSpoilerLevel } from "@/context/SpoilerContext";
 import { toGameResult, type GameMatchup, type GameResult } from "@/lib/game-day";
 import {
@@ -16,6 +16,8 @@ import {
   useTeamGamesLevel3,
   type PlayerGameLine,
 } from "@/lib/game-day-store";
+import { showsHiddenScoreHint } from "@/lib/spoilers";
+import { useMinuteNow } from "@/lib/use-minute-now";
 import { cn } from "@/lib/utils";
 import { TeamGameRow, type RivalLite } from "./TeamGameRow";
 
@@ -40,6 +42,8 @@ export function TeamRecentGames({
   const level3 = useTeamGamesLevel3(level, teamId);
   const live = useLive(level);
   const playerLines = usePlayerGames(level, playerId);
+  // Nivel 1 (Tarea 8.21): aviso de nota oculta, solo por la hora del partido
+  const now = useMinuteNow();
 
   const scores = useMemo(() => new Map(level2?.data?.games.map((g) => [g.id, g.excitement_score])), [level2]);
   const results = useMemo(() => new Map(level3?.data?.games.map((g) => [g.id, g])), [level3]);
@@ -95,6 +99,7 @@ export function TeamRecentGames({
             ) : undefined
           }
         >
+          {level === 1 && now !== null && showsHiddenScoreHint(game.game_datetime_utc, now) && <HiddenScoreBadge />}
           {level === 2 &&
             (level2?.data ? (
               <PureScoreBadge score={scores.get(game.id) ?? null} />

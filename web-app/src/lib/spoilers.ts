@@ -103,3 +103,15 @@ export function formatExcitementScore(score: number | null): string {
   if (score === null || Number.isNaN(score)) return "–";
   return Math.min(10, Math.max(1, score)).toFixed(1);
 }
+
+/**
+ * Nivel 1 (Tarea 8.21): pasadas 3 h de la hora de inicio, el hueco de la nota avisa de que hay una nota oculta. Solo con
+ * la hora del calendario y el reloj del dispositivo, nunca con el estado ni la nota: un partido en la prórroga, uno
+ * aplazado y uno ya acabado dan lo mismo.
+ */
+export const HIDDEN_SCORE_HINT_MS = 3 * 3_600_000;
+
+export function showsHiddenScoreHint(gameDatetimeUtc: string, now: number): boolean {
+  const start = Date.parse(gameDatetimeUtc);
+  return Number.isFinite(start) && now - start >= HIDDEN_SCORE_HINT_MS;
+}

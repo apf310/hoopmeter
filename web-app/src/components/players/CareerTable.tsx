@@ -24,8 +24,9 @@ const CHART_STATS: { value: ChartStat; label: string }[] = [
   { value: "ast", label: "Asistencias" },
 ];
 
-const TH = "px-2 py-3 text-right font-display text-xs font-semibold uppercase tracking-wider text-slate-300";
-const TD = "px-2 py-2.5 text-right tabular-nums";
+// Compacta (Tarea 8.21): en 360 px caben temporada, escudo, PJ, MIN, PTS, REB y AST sin deslizar; lo demás, al ensanchar
+const TH = "px-1.5 py-2.5 text-right font-display text-xs font-semibold uppercase tracking-wide text-slate-300 md:px-2";
+const TD = "px-1.5 py-2 text-right tabular-nums md:px-2 md:py-2.5";
 
 function statValue(row: PlayerSeasonStats, key: BestKey): number | null {
   return key === "pts" || key === "reb" || key === "ast" ? row[key] : (row.advanced_stats[key] ?? null);
@@ -171,14 +172,14 @@ export function CareerTable({ rows, teams, accent }: { rows: PlayerSeasonStats[]
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
+        <table className="w-full text-sm">
           <thead className="border-b border-slate-800">
             <tr>
               <th className={cn(TH, "pl-0 text-left")}>Temporada</th>
               <th className={cn(TH, "text-left")}>Equipo</th>
               <th className={cn(TH, "hidden md:table-cell")}>Edad</th>
               <th className={TH} title="Partidos jugados">PJ</th>
-              <th className={cn(TH, "hidden sm:table-cell")} title="Minutos por partido">MIN</th>
+              <th className={TH} title="Minutos por partido">MIN</th>
               <th className={TH}>PTS</th>
               <th className={TH}>REB</th>
               <th className={TH}>AST</th>
@@ -198,8 +199,8 @@ export function CareerTable({ rows, teams, accent }: { rows: PlayerSeasonStats[]
               return (
                 <Fragment key={row.id}>
                   <tr className="border-b border-slate-800/80 transition-colors hover:bg-slate-900">
-                    <td className="py-2.5 pr-2 font-display text-base font-bold text-white">{row.season_id}</td>
-                    <td className="px-2">
+                    <td className="whitespace-nowrap py-2 pr-1.5 font-display text-base font-bold text-white md:py-2.5">{row.season_id}</td>
+                    <td className="px-1.5 md:px-2">
                       {split.length > 0 ? (
                         <span className="flex items-center gap-1.5">
                           {split.map((t, i) => (
@@ -212,7 +213,7 @@ export function CareerTable({ rows, teams, accent }: { rows: PlayerSeasonStats[]
                     </td>
                     <td className={cn(TD, "hidden text-slate-300 md:table-cell")}>{adv.age ?? "–"}</td>
                     <td className={cn(TD, "text-slate-300")}>{row.games_played ?? "–"}</td>
-                    <td className={cn(TD, "hidden text-slate-300 sm:table-cell")}>{avg(adv.min)}</td>
+                    <td className={cn(TD, "text-slate-300")}>{avg(adv.min)}</td>
                     <StatCell value={row.pts} best={isBest(row, "pts")} strong />
                     <StatCell value={row.reb} best={isBest(row, "reb")} />
                     <StatCell value={row.ast} best={isBest(row, "ast")} />
@@ -225,13 +226,13 @@ export function CareerTable({ rows, teams, accent }: { rows: PlayerSeasonStats[]
                   {/* Temporada con traspaso: una sub-fila por equipo */}
                   {split.map((t, i) => (
                     <tr key={`${row.id}-${i}`} className="border-b border-slate-800/50 text-xs text-slate-400">
-                      <td className="py-1.5 pl-3 pr-2">↳</td>
-                      <td className="px-2">
+                      <td className="py-1.5 pl-3 pr-1.5">↳</td>
+                      <td className="px-1.5 md:px-2">
                         <TeamMark teamId={t.team_id} abbreviation={t.team_abbreviation} known={knownTeams} showLabel small />
                       </td>
                       <td className="hidden md:table-cell" />
                       <td className={cn(TD, "py-1.5")}>{t.gp ?? "–"}</td>
-                      <td className="hidden sm:table-cell" />
+                      <td />
                       <td className={cn(TD, "py-1.5")}>{avg(t.pts)}</td>
                       <td className={cn(TD, "py-1.5")}>{avg(t.reb)}</td>
                       <td className={cn(TD, "py-1.5")}>{avg(t.ast)}</td>
@@ -245,13 +246,13 @@ export function CareerTable({ rows, teams, accent }: { rows: PlayerSeasonStats[]
           {career && (
             <tfoot className="border-t-2 border-slate-700 bg-slate-900/60">
               <tr className="font-display text-base font-bold">
-                <td className="py-3 pr-2 uppercase tracking-wide text-orange-400" colSpan={2}>
+                <td className="py-3 pr-1.5 uppercase tracking-wide text-orange-400" colSpan={2}>
                   Carrera
                 </td>
                 <td className="hidden md:table-cell" />
                 <td className={cn(TD, "text-white")}>{career.games_played ?? "–"}</td>
-                <td className={cn(TD, "hidden text-white sm:table-cell")}>{avg(career.advanced_stats.min)}</td>
-                <td className={cn(TD, "text-lg text-white")}>{avg(career.pts)}</td>
+                <td className={cn(TD, "text-white")}>{avg(career.advanced_stats.min)}</td>
+                <td className={cn(TD, "text-white md:text-lg")}>{avg(career.pts)}</td>
                 <td className={cn(TD, "text-white")}>{avg(career.reb)}</td>
                 <td className={cn(TD, "text-white")}>{avg(career.ast)}</td>
                 <td className={cn(TD, "hidden text-white md:table-cell")}>{avg(career.advanced_stats.stl)}</td>
@@ -310,7 +311,8 @@ function TeamMark({
       {hasLogo && (
         <Image src={teamLogoUrl(teamId)} alt={showLabel ? "" : (abbreviation ?? "")} width={24} height={24} unoptimized className={small ? "size-4" : "size-6"} />
       )}
-      {(showLabel || !hasLogo) && <span className="font-display font-bold uppercase">{abbreviation ?? "–"}</span>}
+      {/* En móvil, solo el escudo (las siglas, en su `title`) */}
+      {(showLabel || !hasLogo) && <span className={cn("font-display font-bold uppercase", hasLogo && "max-sm:hidden")}>{abbreviation ?? "–"}</span>}
     </>
   );
 

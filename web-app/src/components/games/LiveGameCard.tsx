@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { ChevronRight, Star } from "lucide-react";
 import { Shared, SharedLink } from "@/components/layout/SharedLink";
-import { PureScoreBadge } from "@/components/games/PureScoreBadge";
+import { HiddenScoreBadge, PureScoreBadge } from "@/components/games/PureScoreBadge";
 import {
   formatGameTime,
   madridDayIfDifferent,
@@ -16,10 +16,11 @@ import { cn } from "@/lib/utils";
 
 /**
  * Lo que puede verse de un partido según el nivel. `undefined` = aún cargando.
+ * Nivel 1: `hiddenScore` = aviso de nota oculta (solo por la hora, `showsHiddenScoreHint`; Tarea 8.21).
  * Nivel 2: `score` null = sin nota todavía; `upcoming` = no ha empezado (no lleva hueco de nota).
  */
 export type CardView =
-  | { level: 1 }
+  | { level: 1; hiddenScore?: boolean }
   | { level: 2; score: number | null | undefined; upcoming: boolean }
   | { level: 3; result: GameResult | undefined };
 
@@ -63,6 +64,7 @@ export function LiveGameCard({ game, day, home, away, view, favorite }: LiveGame
         </div>
 
         <div className="flex min-w-14 justify-end">
+          {view.level === 1 && view.hiddenScore && <HiddenScoreBadge />}
           {view.level === 2 && <ScoreCell score={view.score} upcoming={view.upcoming} />}
           {view.level === 3 && <ResultCell result={result} homeWins={homeWins} awayWins={awayWins} />}
         </div>

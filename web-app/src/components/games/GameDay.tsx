@@ -38,7 +38,8 @@ import {
 import { favoriteTeamReasons, sortFavoritesFirst, type Favorites } from "@/lib/favorites";
 import { useFavorites, useFreshFavoritePlayerTeams } from "@/lib/favorites-store";
 import { spanishPlayersOfDay, type SpanishPlayer } from "@/lib/spanish-players";
-import type { SpoilerLevel } from "@/lib/spoilers";
+import { showsHiddenScoreHint, type SpoilerLevel } from "@/lib/spoilers";
+import { useMinuteNow } from "@/lib/use-minute-now";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 30_000;
@@ -119,6 +120,8 @@ export function GameDay({ today, initialDay, teams, initialSchedule, initialRang
   const spanishLines = useSpanishLines(level, day);
 
   const level2 = useDayLevel2(level, day);
+  // Nivel 1: el aviso de nota oculta sale solo con la hora (después de hidratar: el HTML es igual a cualquier hora)
+  const now = useMinuteNow();
   const level3 = useDayLevel3(level, day);
   const live = useLive(level);
 
@@ -217,7 +220,7 @@ export function GameDay({ today, initialDay, teams, initialSchedule, initialRang
       const result = loaded ? (toGameResult(level3ById.get(game.id), liveGame) ?? NO_RESULT) : level3?.error ? NO_RESULT : undefined;
       return { level: 3, result };
     }
-    return { level: 1 };
+    return { level: 1, hiddenScore: now !== null && showsHiddenScoreHint(game.game_datetime_utc, now) };
   }
 
   const relative = relativeDayLabel(day, today);

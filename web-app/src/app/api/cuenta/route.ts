@@ -6,9 +6,16 @@
 //   POST {action: "claim", receipts: [...]}      → {results}: apunta los resultados con recibo válido y da todos los de la cuenta
 //   POST {action: "favorites", favorites, at}    → {favorites, at}: los que valen (gana el cambio más reciente)
 //   POST {action: "passport", changes: [...]}    → {entries}: apunta los cambios del pasaporte y da el de la cuenta (8.12)
+//   POST {action: "avatar", avatar: "a:balon"|null} → {avatar}: avatar de dibujo o la inicial (Tarea 8.22)
+//   POST {action: "photo", image: "<base64>"}    → {avatar}: la foto, solo si la aprueba la revisión (422 code "rejected")
+//   POST {action: "report", alias}               → {status, message}: denuncia la foto de ese alias
 //   DELETE                                        → {ok}: borra la cuenta, sus datos y el usuario de Auth
 // El alias se comprueba aquí (`checkAlias`: formato, reservados y palabras ofensivas). Nunca el nivel de spoilers.
-import { ALIAS_MESSAGES, checkAlias } from "@/lib/alias";
+import { ALIAS_MESSAGES, aliasKey, checkAlias } from "@/lib/alias";
+import { saveAppError } from "@/lib/app-errors";
+import { isAvatarId, PHOTO_MAX_BYTES, PHOTO_TRIES_PER_DAY, REPORT_MESSAGES, sniffPhoto } from "@/lib/avatars";
+import { buildReport } from "@/lib/error-report";
+import { REJECT_MESSAGE, reviewPhoto } from "@/lib/photo-review";
 import {
   accountsEnabled,
   accountUser,
@@ -18,8 +25,12 @@ import {
   getAccount,
   MAX_CLAIM,
   renameAccount,
+  reportPhoto,
   saveFavorites,
+  savePhoto,
+  setAvatar,
   syncPassport,
+  tryPhoto,
 } from "@/lib/account-server";
 import { parseFavorites } from "@/lib/favorites";
 import { LEGAL } from "@/lib/legal";
@@ -102,10 +113,56 @@ export async function POST(request: Request) {
         if (!changes) return json({ error: "Pasaporte no válido" }, 400);
         return json({ entries: await syncPassport(user, changes) });
       }
+      case "avatar": {
+        const id = typeof body.avatar === "string" && body.avatar.startsWith("a:") ? body.avatar.slice(2) : null;
+        if (body.avatar !== null && !isAvatarId(id)) return json({ error: "Avatar no válido" }, 400);
+        const avatar = id ? `a:${id}` : null;
+        await setAvatar(user, avatar);
+        return json({ avatar });
+      }
+      case "photo":
+        return photo(user, body.image);
+      case "report": {
+        const key = aliasKey(typeof body.alias === "string" ? body.alias.trim() : "");
+        if (!/^[a-z0-9_]{3,16}$/.test(key)) return json({ error: "Alias no válido" }, 400);
+        const status = await reportPhoto(user, key);
+        // Aviso diario (`check_errors.py`): alguien tiene que mirar las fotos denunciadas (solo el total, sin quién)
+        if (status === "ok" || status === "removed") {
+          const report = buildReport({ message: status === "removed" ? "Foto de perfil quitada por denuncias" : "Foto de perfil denunciada", path: "/api/cuenta" });
+          if (report) void saveAppError("web-server", report);
+        }
+        return json({ status, message: REPORT_MESSAGES[status] });
+      }
       default:
         return json({ error: "Acción no válida" }, 400);
     }
   });
+}
+
+/**
+ * Una foto de perfil (Tarea 8.22): ya recortada a 192 px en el dispositivo (WebP o JPEG). Se cuenta el intento (tope
+ * diario), la revisa Gemini y solo si la aprueba se guarda. Si la revisión no responde, no se guarda.
+ */
+async function photo(user: string, image: unknown): Promise<Response> {
+  if (typeof image !== "string" || image.length > Math.ceil(PHOTO_MAX_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
+    return json({ error: "La foto pesa demasiado o no es una imagen." }, 400);
+  }
+  const bytes = Uint8Array.from(Buffer.from(image, "base64"));
+  const mime = sniffPhoto(bytes);
+  if (!mime || bytes.length < 100 || bytes.length > PHOTO_MAX_BYTES) return json({ error: "La foto pesa demasiado o no es una imagen." }, 400);
+
+  const attempt = await tryPhoto(user, PHOTO_TRIES_PER_DAY);
+  if (attempt === "limit") return json({ error: `Ya has probado ${PHOTO_TRIES_PER_DAY} fotos hoy: mañana puedes subir otra.`, code: "limit" }, 429);
+  if (attempt === "blocked") return json({ error: "Tu última foto se quitó por denuncias: dentro de unos días podrás subir otra.", code: "blocked" }, 403);
+
+  let review;
+  try {
+    review = await reviewPhoto(mime, Buffer.from(bytes).toString("base64"));
+  } catch {
+    return json({ error: "Ahora mismo no podemos revisar la foto. Inténtalo en un rato.", code: "review" }, 503);
+  }
+  if (!review.ok) return json({ error: REJECT_MESSAGE, code: "rejected" }, 422);
+  return json({ avatar: await savePhoto(user, mime, Buffer.from(bytes).toString("base64")) });
 }
 
 export async function DELETE(request: Request) {

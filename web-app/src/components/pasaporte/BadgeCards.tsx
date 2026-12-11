@@ -65,8 +65,8 @@ function followPointer(event: PointerEvent<HTMLElement>, tilt: number) {
   const box = el.getBoundingClientRect();
   const x = (event.clientX - box.left) / box.width;
   const y = (event.clientY - box.top) / box.height;
-  el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
-  el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+  el.style.setProperty("--holo-x", `${(x * 100).toFixed(1)}%`);
+  el.style.setProperty("--holo-y", `${(y * 100).toFixed(1)}%`);
   el.style.setProperty("--rx", `${((0.5 - y) * tilt).toFixed(2)}deg`);
   el.style.setProperty("--ry", `${((x - 0.5) * tilt).toFixed(2)}deg`);
 }

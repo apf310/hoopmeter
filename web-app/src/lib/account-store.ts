@@ -8,6 +8,9 @@
 // más recientes (o bajan los de la cuenta), se mandan los recibos de lo jugado sin cuenta y los resultados de la cuenta
 // pasan al dispositivo (mandan ellos); el pasaporte (Tarea 8.12) sube sus cambios y baja los de tus otros dispositivos.
 // Con la sesión abierta, cada reto acabado y cada cambio de favoritos o del pasaporte van a la cuenta al momento. El nivel de spoilers nunca pasa por aquí: la app sigue abriéndose en "Todo oculto".
+//
+// La sesión se queda hasta "Cerrar sesión": la llave de acceso caduca cada hora y se renueva sola con la de refresco
+// (que no caduca); un corte de red al renovarla deja la cuenta "sin conexión", nunca fuera (Tarea 8.21).
 import { useSyncExternalStore } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -23,6 +26,7 @@ import { deviceFavorites, replaceFavorites, setFavoritesEditListener } from "@/l
 import { parseFavorites, sameFavorites } from "@/lib/favorites";
 import { forgetReceipts, gamesProgressNow, replaceGameResults, setResultListener } from "@/lib/games-store";
 import { parseProgress, type ChallengeResult } from "@/lib/games";
+import { parseAvatar } from "@/lib/avatars";
 import { closeAuthBrowser, isNativeApp, openAuthBrowser } from "@/lib/native";
 import { entriesFromRows, pendingChanges, SYNC_BATCH } from "@/lib/pasaporte";
 import { devicePassport, mergeAccountPassport, setPassportEditListener } from "@/lib/pasaporte-store";
@@ -102,10 +106,31 @@ function hasStoredSession(): boolean {
   }
 }
 
+const SESSION_EXPIRED = "Tu sesión ha caducado: vuelve a entrar.";
+const offline = () => new AccountError("Se ha perdido la conexión.", 0, "network");
+
+/**
+ * La sesión guardada, con la llave renovada si ha caducado (dura una hora). null solo si no hay sesión o Supabase dice que
+ * ya no vale (entonces la borra él). Si la renovación falla por la red —lo normal al volver a la app con el móvil aún sin
+ * conexión—, lanza "sin conexión" y la sesión se queda guardada: nunca se pide volver a entrar por un corte.
+ */
 async function currentSession(): Promise<Session | null> {
-  const { data } = await (await authClient()).auth.getSession();
-  return data.session;
+  const { data, error } = await (await authClient()).auth.getSession();
+  if (data.session) return data.session;
+  if (error && (await retryable(error))) throw offline();
+  return null;
 }
+
+/** La llave que el servidor ha rechazado (caducó por el camino o el reloj del móvil va mal): se renueva una vez. */
+async function renewedSession(): Promise<Session | null> {
+  const { data, error } = await (await authClient()).auth.refreshSession();
+  if (data.session) return data.session;
+  if (error && (await retryable(error))) throw offline();
+  return null;
+}
+
+/** Fallo de red o de Supabase (reintentable), frente a una sesión que ya no existe. */
+const retryable = async (error: unknown) => (await import("@supabase/supabase-js")).isAuthRetryableFetchError(error);
 
 /** Cierra la sesión en este dispositivo (lo guardado en él se queda) y borra sus llaves. */
 async function endLocalSession() {
@@ -143,19 +168,22 @@ export async function sessionToken(): Promise<string | null> {
 }
 
 async function call<T>(method: "GET" | "POST" | "DELETE", body?: Record<string, unknown>): Promise<T> {
-  const session = await currentSession();
-  if (!session) throw new AccountError("Tu sesión ha caducado: vuelve a entrar.", 401, "session");
-  let response: Response;
-  try {
-    response = await fetch(API, {
-      method,
-      cache: "no-store",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new AccountError("Se ha perdido la conexión.", 0, "network");
-  }
+  const send = async (session: Session | null) => {
+    if (!session) throw new AccountError(SESSION_EXPIRED, 401, "session");
+    try {
+      return await fetch(API, {
+        method,
+        cache: "no-store",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw offline();
+    }
+  };
+  let response = await send(await currentSession());
+  // Antes de dar la sesión por perdida, una llave nueva
+  if (response.status === 401) response = await send(await renewedSession());
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
     throw new AccountError(typeof data.error === "string" ? data.error : "No se ha podido conectar.", response.status, typeof data.code === "string" ? data.code : null, data);
@@ -248,7 +276,7 @@ async function load({ linking }: { linking: boolean }) {
   } catch (error) {
     if (error instanceof AccountError && error.status === 401) {
       await endLocalSession();
-      return set({ status: "signed-out", notice: "Tu sesión ha caducado: vuelve a entrar." });
+      return set({ status: "signed-out", notice: SESSION_EXPIRED });
     }
     if (state.status !== "ready") set({ status: "unavailable", email, message: messageOf(error) });
   }
@@ -419,6 +447,45 @@ export async function renameAlias(alias: string): Promise<{ error: string; code:
   } catch (error) {
     const next = error instanceof AccountError && typeof error.data.next === "string" ? error.data.next : null;
     return { error: messageOf(error), code: error instanceof AccountError ? error.code : null, next };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Imagen de perfil (Tarea 8.22)
+
+function keepAvatar(value: unknown) {
+  if (state.status === "ready") set({ ...state, account: { ...state.account, avatar: parseAvatar(value) } });
+}
+
+/** Un avatar de dibujo ("a:balon") o la inicial (null). null si ha ido bien; si no, el error. */
+export async function chooseAvatar(avatar: string | null): Promise<string | null> {
+  try {
+    const result = await call<{ avatar: unknown }>("POST", { action: "avatar", avatar });
+    keepAvatar(result.avatar);
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+/** Sube la foto ya recortada (`cropPhoto`). null si se ha publicado; si no, el error y su código ("rejected", "limit"…). */
+export async function uploadPhoto(base64: string): Promise<{ error: string; code: string | null } | null> {
+  try {
+    const result = await call<{ avatar: unknown }>("POST", { action: "photo", image: base64 });
+    keepAvatar(result.avatar);
+    return null;
+  } catch (error) {
+    return { error: messageOf(error), code: error instanceof AccountError ? error.code : null };
+  }
+}
+
+/** Denuncia la foto de un alias. Devuelve lo que hay que decir (y si ha ido bien). */
+export async function reportPhoto(alias: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    const { message } = await call<{ message: string }>("POST", { action: "report", alias });
+    return { ok: true, message };
+  } catch (error) {
+    return { ok: false, message: messageOf(error) };
   }
 }
 

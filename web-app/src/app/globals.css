@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Pantallas bajas (móvil con la barra del navegador, portátiles): la portada de Juegos se compacta para caber entera */
+@custom-variant short (@media (max-height: 720px));
 
 @theme inline {
   --color-background: var(--background);
@@ -138,6 +140,20 @@
   html {
     font-size: 87.5%;
   }
+}
+
+/* Juegos en una pantalla (Tarea 8.21): el alto útil entre la barra superior (3,5rem + filo) y el hueco de la inferior
+   (5rem) en móvil, o la pantalla entera en escritorio. La portada de Juegos se ajusta a él sin pie ni scroll. */
+:root {
+  --arcade-h: calc(100dvh - 8.5rem - 1px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  :root {
+    --arcade-h: 100dvh;
+  }
+}
+html[data-no-footer] [data-site-footer] {
+  display: none;
 }
 
 /* iOS amplía la página al enfocar un campo con letra de menos de 16 px */
@@ -382,10 +398,10 @@
     animation: arcade-sheen 3.2s ease-in-out infinite;
   }
 
-  /* Cartas holográficas (insignias del Pasaporte): el brillo sigue al dedo o al ratón (`--mx`, `--my` de 0 a 100 %) */
+  /* Cartas holográficas (insignias del Pasaporte): el brillo sigue al dedo o al ratón (`--holo-x`, `--holo-y` de 0 a 100 %) */
   .arcade-holo {
     background:
-      radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgb(255 255 255 / 0.55) 0%, transparent 38%),
+      radial-gradient(circle at var(--holo-x, 50%) var(--holo-y, 30%), rgb(255 255 255 / 0.55) 0%, transparent 38%),
       linear-gradient(
         115deg,
         transparent 18%,
@@ -397,7 +413,7 @@
         transparent 86%
       );
     background-size: 100% 100%, 260% 260%;
-    background-position: center, var(--mx, 50%) var(--my, 50%);
+    background-position: center, var(--holo-x, 50%) var(--holo-y, 50%);
     mix-blend-mode: color-dodge;
   }
   .arcade-holo-sweep {
@@ -465,20 +481,21 @@
 }
 @keyframes arcade-holo-sweep {
   0% {
-    --mx: 0%;
-    --my: 0%;
+    --holo-x: 0%;
+    --holo-y: 0%;
   }
   100% {
-    --mx: 100%;
-    --my: 100%;
+    --holo-x: 100%;
+    --holo-y: 100%;
   }
 }
-@property --mx {
+/* Registradas para toda la web: nunca con un nombre que use otra pieza (con `--mx` las cartas de jugador perdían la cara) */
+@property --holo-x {
   syntax: "<percentage>";
   inherits: true;
   initial-value: 50%;
 }
-@property --my {
+@property --holo-y {
   syntax: "<percentage>";
   inherits: true;
   initial-value: 30%;

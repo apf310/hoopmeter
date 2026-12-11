@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { LEGAL_PAGES, NBA_DISCLAIMER } from "@/lib/legal";
 
-/** Pie de todas las páginas (Tarea 6.26): páginas legales y aviso de no afiliación a la NBA. */
+/** Pie de todas las páginas (Tarea 6.26) salvo la portada de Juegos, que cabe en una pantalla (Tarea 8.21): páginas legales y aviso de no afiliación a la NBA. */
 export function SiteFooter() {
   return (
-    <footer className="border-t border-slate-800 px-4 py-5 text-xs text-slate-500 md:px-8">
+    <footer data-site-footer className="border-t border-slate-800 px-4 py-5 text-xs text-slate-500 md:px-8">
       <nav aria-label="Información legal" className="flex flex-wrap gap-x-1">
         {LEGAL_PAGES.map(({ href, label }) => (
           // Zona táctil de 40 px sin que el pie ocupe más

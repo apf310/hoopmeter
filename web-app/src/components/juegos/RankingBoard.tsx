@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Clock3, Flame, Gem, Medal, RotateCcw, ShieldCheck, Target, UserRound } from "lucide-react";
+import { UserAvatar } from "@/components/account/UserAvatar";
 import { useAccount, type AccountState } from "@/lib/account-store";
 import { CHALLENGE_HOUR } from "@/lib/games";
 import { useChallengeClock, useGamesProgress } from "@/lib/games-store";
@@ -81,13 +82,14 @@ export type BoardState = ReturnType<typeof useBoard>;
 // El podio: los 3 primeros, con la Espiral de la temporada en juego
 
 /** Oro, plata y bronce: número, pedestal y altura (el 1.º en el centro y más alto). */
-const STEPS: Record<number, { text: string; block: string; height: string; order: string; art: string }> = {
+const STEPS: Record<number, { text: string; block: string; height: string; order: string; art: string; ring: string }> = {
   1: {
     text: "text-amber-300",
     block: "border-amber-950 from-amber-300 via-amber-500 to-amber-700",
     height: "h-24 md:h-28",
     order: "order-2",
     art: "size-20 md:size-28",
+    ring: "ring-amber-300",
   },
   2: {
     text: "text-slate-200",
@@ -95,6 +97,7 @@ const STEPS: Record<number, { text: string; block: string; height: string; order
     height: "h-16 md:h-20",
     order: "order-1",
     art: "size-16 md:size-22",
+    ring: "ring-slate-300",
   },
   3: {
     text: "text-orange-300",
@@ -102,10 +105,17 @@ const STEPS: Record<number, { text: string; block: string; height: string; order
     height: "h-11 md:h-14",
     order: "order-3",
     art: "size-16 md:size-22",
+    ring: "ring-orange-400",
   },
 };
 
-function Podium({ board, onAlias, day }: { board: Board | null; onAlias: (alias: string) => void; day: string | null }) {
+/**
+ * La imagen de una fila (Tarea 8.22): la tuya, la de tu cuenta en este momento (la tabla puede venir de hace un rato);
+ * la de los demás, la que trae la tabla.
+ */
+const avatarOf = (row: BoardRow, mine: string | null | undefined) => (row.me && mine !== undefined ? mine : row.avatar);
+
+function Podium({ board, onAlias, day, mine }: { board: Board | null; onAlias: (alias: string) => void; day: string | null; mine: string | null | undefined }) {
   const range = board ?? (day ? seasonRange(day) : null);
   const podium = board ? boardSections(board.rows).podium : [];
   return (
@@ -130,7 +140,7 @@ function Podium({ board, onAlias, day }: { board: Board | null; onAlias: (alias:
 
         <ol className="mt-3 grid grid-cols-3 items-end gap-2 px-3 md:gap-4 md:px-8">
           {Array.from({ length: PODIUM_SIZE }, (_, i) => i + 1).map((rank) => (
-            <PodiumStep key={rank} rank={rank} row={podium.find((r) => r.rank === rank) ?? null} loading={!board} onAlias={onAlias} />
+            <PodiumStep key={rank} rank={rank} row={podium.find((r) => r.rank === rank) ?? null} loading={!board} onAlias={onAlias} mine={mine} />
           ))}
         </ol>
       </div>
@@ -141,7 +151,19 @@ function Podium({ board, onAlias, day }: { board: Board | null; onAlias: (alias:
   );
 }
 
-function PodiumStep({ rank, row, loading, onAlias }: { rank: number; row: BoardRow | null; loading: boolean; onAlias: (alias: string) => void }) {
+function PodiumStep({
+  rank,
+  row,
+  loading,
+  onAlias,
+  mine,
+}: {
+  rank: number;
+  row: BoardRow | null;
+  loading: boolean;
+  onAlias: (alias: string) => void;
+  mine: string | null | undefined;
+}) {
   const step = STEPS[rank];
   return (
     <li className={cn("flex min-w-0 flex-col items-center", step.order)}>
@@ -152,8 +174,10 @@ function PodiumStep({ rank, row, loading, onAlias }: { rank: number; row: BoardR
           onClick={() => onAlias(row.alias)}
           className="group flex w-full min-w-0 flex-col items-center rounded-xl px-1 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
         >
-          <span className="relative" title={LIGA_NAME.get(row.liga)}>
-            <LigaArt id={row.liga} size={112} className={cn(step.art, "drop-shadow-[0_8px_12px_rgb(0_0_0/0.65)] transition-transform duration-200 group-hover:-translate-y-0.5 motion-reduce:transition-none")} />
+          {/* Su imagen (Tarea 8.22) con su liga en la esquina */}
+          <span className="relative mb-1 transition-transform duration-200 group-hover:-translate-y-0.5 motion-reduce:transition-none" title={LIGA_NAME.get(row.liga)}>
+            <UserAvatar avatar={avatarOf(row, mine)} alias={row.alias} className={cn(step.art, step.ring, "ring-3 shadow-[0_8px_14px_rgb(0_0_0/0.6)]")} />
+            <LigaArt id={row.liga} size={48} className="absolute -bottom-2 -right-3 size-9 drop-shadow-[0_3px_4px_rgb(0_0_0/0.8)] md:size-11" />
             <span className="sr-only">{LIGA_NAME.get(row.liga)}, </span>
           </span>
           <span className="mt-1 flex max-w-full items-center gap-1">
@@ -199,7 +223,7 @@ function PodiumStep({ rank, row, loading, onAlias }: { rank: number; row: BoardR
 /** Tu fila, opaca: se queda a la vista (arriba o abajo de la pantalla) mientras la tabla está en pantalla. */
 const MINE_STYLE: CSSProperties = { background: "linear-gradient(rgb(249 115 22 / 0.17), rgb(249 115 22 / 0.17)), #0a1229" };
 
-function Row({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) => void }) {
+function Row({ row, onAlias, mine }: { row: BoardRow; onAlias: (alias: string) => void; mine: string | null | undefined }) {
   return (
     <li
       aria-current={row.me ? "true" : undefined}
@@ -217,8 +241,10 @@ function Row({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) => void
         onClick={() => onAlias(row.alias)}
         className="flex min-w-0 items-center gap-2 self-stretch text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-400"
       >
-        <span title={LIGA_NAME.get(row.liga)} className="shrink-0">
-          <LigaArt id={row.liga} size={28} className="size-7" />
+        {/* Su imagen (Tarea 8.22) con su liga en la esquina */}
+        <span title={LIGA_NAME.get(row.liga)} className="relative shrink-0">
+          <UserAvatar avatar={avatarOf(row, mine)} alias={row.alias} className="size-8 ring-1 ring-white/15" />
+          <LigaArt id={row.liga} size={24} className="absolute -bottom-1 -right-1.5 size-4.5 drop-shadow-[0_1px_2px_rgb(0_0_0/0.9)]" />
           <span className="sr-only">{LIGA_NAME.get(row.liga)}, </span>
         </span>
         <span className={cn("truncate font-semibold", row.me ? "text-white" : "text-slate-100")}>@{row.alias}</span>
@@ -236,7 +262,7 @@ function Row({ row, onAlias }: { row: BoardRow; onAlias: (alias: string) => void
   );
 }
 
-function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: string) => void }) {
+function Table({ board, onAlias, mine }: { board: Board | null; onAlias: (alias: string) => void; mine: string | null | undefined }) {
   const lines = board ? boardSections(board.rows).lines : null;
   if (lines && lines.length === 0) return null;
   return (
@@ -255,7 +281,7 @@ function Table({ board, onAlias }: { board: Board | null; onAlias: (alias: strin
                   ···
                 </li>
               ) : (
-                <Row key={line.rank} row={line} onAlias={onAlias} />
+                <Row key={line.rank} row={line} onAlias={onAlias} mine={mine} />
               )
             )
           : Array.from({ length: ROWS_SKELETON }, (_, i) => (
@@ -349,7 +375,8 @@ function MyStanding({ state, signInPath }: { state: BoardState; signInPath: stri
 
 /** El podio, tu sitio y la tabla (los mejores y tu alrededor, con tu fila siempre a la vista). */
 export function BoardView({ state, onAlias, signInPath }: { state: BoardState; onAlias: (alias: string) => void; signInPath: string }) {
-  const { board, failure, retry, day } = state;
+  const { board, failure, retry, day, account } = state;
+  const mine = account.status === "ready" ? account.account.avatar : undefined;
   if (failure) {
     return (
       <div className={cn(arcadePanel({ tone: "slate" }), "mx-3 mt-4 px-4 py-6 md:mx-6 md:px-5")}>
@@ -363,9 +390,9 @@ export function BoardView({ state, onAlias, signInPath }: { state: BoardState; o
   }
   return (
     <>
-      <Podium board={board} onAlias={onAlias} day={day} />
+      <Podium board={board} onAlias={onAlias} day={day} mine={mine} />
       <MyStanding state={state} signInPath={signInPath} />
-      <Table board={board} onAlias={onAlias} />
+      <Table board={board} onAlias={onAlias} mine={mine} />
     </>
   );
 }

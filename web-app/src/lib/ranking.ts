@@ -68,6 +68,8 @@ export type BoardRow = {
   liga: LigaId;
   /** Su mejor pieza (Tarea 8.7), junto al alias. */
   seal?: PieceId;
+  /** Su imagen de perfil (Tarea 8.22, `lib/avatars.ts`): null = la inicial del alias. */
+  avatar: string | null;
   me: boolean;
 };
 
@@ -139,6 +141,8 @@ export type Place = { rank: number | null; points: number; total: number };
 /** El perfil público de un alias: nada más que esto. */
 export type Profile = {
   alias: string;
+  /** Su imagen (Tarea 8.22): null = la inicial del alias. */
+  avatar: string | null;
   /** Mes de alta ("2026-11"): nada más exacto. */
   since: string;
   /** Puntos del Reto esta temporada y su liga. */

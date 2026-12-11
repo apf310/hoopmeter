@@ -25,7 +25,9 @@ import { LEGAL } from "@/lib/legal";
 import { cn } from "@/lib/utils";
 import { LigaArt } from "@/components/juegos/liga/LigaArt";
 import { MyPrizes } from "@/components/prizes/MyPrizes";
+import { AvatarSection } from "./AvatarSection";
 import { GoogleButton } from "./GoogleButton";
+import { UserAvatar } from "./UserAvatar";
 
 type Ready = Extract<AccountState, { status: "ready" }>;
 
@@ -334,7 +336,13 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
         kicker={`Tu cuenta · desde ${since}`}
         title={`@${account.alias}`}
         asWritten
-        aside={mine && <LigaArt id={mine.liga.id} size={64} className="w-14 shrink-0 md:w-16" />}
+        aside={
+          // Tu imagen (Tarea 8.22) con tu liga en la esquina, como en el ranking
+          <span className="relative shrink-0">
+            <UserAvatar avatar={account.avatar} alias={account.alias} className="size-14 ring-2 ring-white/15 md:size-16" />
+            {mine && <LigaArt id={mine.liga.id} size={32} className="absolute -bottom-1.5 -right-2 w-7 drop-shadow-[0_2px_3px_rgb(0_0_0/0.7)] md:w-8" />}
+          </span>
+        }
       />
 
       {/* Las líneas entre cifras son el fondo que asoma entre ellas (gap-px) */}
@@ -352,6 +360,8 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
           equipos y jugadores
         </Stat>
       </section>
+
+      <AvatarSection alias={account.alias} avatar={account.avatar} />
 
       <MyPrizes />
 

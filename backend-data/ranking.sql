@@ -6,6 +6,7 @@
 -- Tarea 8.18: la app ya solo usa `ranking_puntos` y `ranking_profile` (el ranking general). Las ligas privadas y abiertas,
 -- la Porra y el Quinteto salen de la app, pero sus tablas y funciones se quedan aquí (sin borrar nada) para cuando vuelvan.
 -- En el general, a igualdad de puntos va delante quien llegó antes a ellos (`accounts.elo_at`, cuentas.sql), no el alias.
+-- Tarea 8.22: cada fila del general y el perfil llevan la imagen de la cuenta (`accounts.avatar`: nunca su id).
 --
 -- Qué puntúa: los resultados de `account_results` con `ranked` (partida empezada con la sesión de esa cuenta y apuntada
 -- antes de que cierre su día: lo decide la web con el recibo). Los periodos los calcula la web (`lib/ranking.ts`) y
@@ -248,6 +249,7 @@ begin
 
     return jsonb_build_object(
         'alias', v_account.alias,
+        'avatar', v_account.avatar,
         'created_at', v_account.created_at,
         'elo', v_account.elo,
         'elo_season', v_account.elo_season,
@@ -299,7 +301,7 @@ begin
     p_around := least(greatest(coalesce(p_around, 2), 0), 5);
 
     with ranked as materialized (
-        select a.user_id, a.alias, a.elo, a.elo_season, a.seal,
+        select a.user_id, a.alias, a.elo, a.elo_season, a.seal, a.avatar,
                row_number() over (order by a.elo desc, a.elo_at asc, a.alias_key asc) as pos
           from public.accounts a
          where a.elo_season = p_season
@@ -313,6 +315,7 @@ begin
                'total', (select count(*) from ranked),
                'rows', coalesce((select jsonb_agg(jsonb_build_object(
                            'pos', p.pos, 'alias', p.alias, 'points', p.elo, 'elo', p.elo, 'elo_season', p.elo_season, 'seal', p.seal,
+                           'avatar', p.avatar,
                            'me', p.user_id is not distinct from p_user
                        ) order by p.pos) from picked p), '[]'::jsonb),
                'as', case when p_points is null then null else (select count(*) + 1 from ranked r where r.elo >= p_points) end,

@@ -8,6 +8,7 @@
 //   - Favoritos: al entrar desde un dispositivo se juntan los suyos y los de la cuenta; después, gana el cambio más
 //     reciente (`favoritesSync`).
 //   - El nivel de spoilers nunca pasa por aquí.
+import { parseAvatar } from "./avatars.ts";
 import { parseFavorites, sameFavorites, unionFavorites, type Favorites } from "./favorites.ts";
 import { CHALLENGES, isMarksRow, parseProgress, type ChallengeId, type ChallengeResult, type GamesProgress } from "./games.ts";
 
@@ -26,6 +27,8 @@ export type AccountView = {
   favorites: Favorites;
   /** Cuándo cambiaron los favoritos (ms del dispositivo que los cambió). */
   favoritesAt: number;
+  /** Imagen de perfil (Tarea 8.22, `lib/avatars.ts`): null = la inicial del alias. */
+  avatar: string | null;
   /** Por días y, dentro de cada día, en el orden en que se jugaron. */
   results: ChallengeResult[];
 };
@@ -56,7 +59,7 @@ export function resultsFromRows(rows: unknown): ChallengeResult[] {
 /** La cuenta tal como la devuelve `account_get` (o null si aún no ha elegido alias). */
 export function accountFromRow(row: unknown): AccountView | null {
   if (!row || typeof row !== "object") return null;
-  const { alias, alias_changed_at, created_at, favorites, favorites_at, results } = row as Record<string, unknown>;
+  const { alias, alias_changed_at, created_at, favorites, favorites_at, avatar, results } = row as Record<string, unknown>;
   if (!isText(alias) || !isText(created_at)) return null;
   return {
     alias,
@@ -64,6 +67,7 @@ export function accountFromRow(row: unknown): AccountView | null {
     createdAt: created_at,
     favorites: parseFavorites(JSON.stringify(favorites ?? null)),
     favoritesAt: typeof favorites_at === "number" && Number.isSafeInteger(favorites_at) && favorites_at > 0 ? favorites_at : 0,
+    avatar: parseAvatar(avatar),
     results: resultsFromRows(results),
   };
 }
@@ -71,7 +75,7 @@ export function accountFromRow(row: unknown): AccountView | null {
 /** La cuenta que llega de `/api/cuenta`, sin fiarse: lo que no cuadra, fuera. */
 export function readAccountView(value: unknown): AccountView | null {
   if (!value || typeof value !== "object") return null;
-  const { alias, aliasChangedAt, createdAt, favorites, favoritesAt, results } = value as Record<string, unknown>;
+  const { alias, aliasChangedAt, createdAt, favorites, favoritesAt, avatar, results } = value as Record<string, unknown>;
   if (!isText(alias) || !isText(createdAt)) return null;
   return {
     alias,
@@ -79,6 +83,7 @@ export function readAccountView(value: unknown): AccountView | null {
     createdAt,
     favorites: parseFavorites(JSON.stringify(favorites ?? null)),
     favoritesAt: typeof favoritesAt === "number" && Number.isSafeInteger(favoritesAt) && favoritesAt > 0 ? favoritesAt : 0,
+    avatar: parseAvatar(avatar),
     results: parseProgress(JSON.stringify({ results: Array.isArray(results) ? results : [] })).results,
   };
 }

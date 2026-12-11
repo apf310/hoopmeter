@@ -4,6 +4,7 @@
 // convierte en lo que ve la app: la liga de cada uno (con el reinicio de octubre si su último Reto es de otra temporada),
 // la temporada con sus fechas y la racha del perfil. Tarea 8.18: sin ligas privadas, Porra ni Quinteto.
 import { aliasKey } from "./alias";
+import { parseAvatar } from "./avatars";
 import { callGameDb, gameSecret } from "./game-runs";
 import { challengeDay, streakOf } from "./games";
 import { isPieceId } from "./prizes";
@@ -13,7 +14,7 @@ import { ligaOf, storedPoints } from "./reto";
 
 const db = (name: string, args: Record<string, unknown>) => callGameDb(name, { p_secret: gameSecret(), ...args });
 
-type RawRow = { pos?: unknown; alias?: unknown; points?: unknown; elo?: unknown; elo_season?: unknown; seal?: unknown; me?: unknown };
+type RawRow = { pos?: unknown; alias?: unknown; points?: unknown; elo?: unknown; elo_season?: unknown; seal?: unknown; avatar?: unknown; me?: unknown };
 
 const int = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) ? value : null);
 
@@ -27,6 +28,7 @@ function rowOf(raw: RawRow, day: string): BoardRow | null {
     points,
     liga: ligaIdOf(int(raw.elo) ?? 0, int(raw.elo_season), day),
     ...(isPieceId(raw.seal) ? { seal: raw.seal } : {}),
+    avatar: parseAvatar(raw.avatar),
     me: raw.me === true,
   };
 }
@@ -84,6 +86,7 @@ export async function getProfile(alias: string, now = Date.now()): Promise<Profi
   ]);
   const raw = profile as {
     alias?: unknown;
+    avatar?: unknown;
     created_at?: unknown;
     elo?: unknown;
     elo_season?: unknown;
@@ -95,6 +98,7 @@ export async function getProfile(alias: string, now = Date.now()): Promise<Profi
   const days = Array.isArray(raw.days) ? raw.days.filter((d): d is string => typeof d === "string") : [];
   return {
     alias: raw.alias,
+    avatar: parseAvatar(raw.avatar),
     since: typeof raw.created_at === "string" ? raw.created_at.slice(0, 7) : "",
     points,
     liga: ligaOf(points).liga.id,

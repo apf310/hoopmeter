@@ -54,7 +54,8 @@ export async function loadBoard({ signedIn, points }: { signedIn: boolean; point
   const cached = boards.get(key);
   if (cached && Date.now() - cached.at < FRESH_MS) return cached.board;
   const token = signedIn ? await sessionToken() : null;
-  if (signedIn && !token) throw new RankingError("Entra con tu cuenta.", 401, "session");
+  // Con sesión guardada y sin token, lo normal es que no haya conexión para renovarlo (la sesión sigue: Tarea 8.21)
+  if (signedIn && !token) throw new RankingError("No se ha podido comprobar tu sesión: revisa la conexión.", 0, "network");
   const params = new URLSearchParams();
   if (token) params.set("yo", "1");
   else if (points !== null) params.set("puntos", String(points));

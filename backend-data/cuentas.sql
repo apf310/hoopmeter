@@ -18,7 +18,13 @@
 -- ellos se ordena el ranking general (`ranking_puntos`, ranking.sql) y se enseña la liga de cada uno. Tarea 8.18:
 -- `accounts.elo_at` = cuándo cambiaron por última vez; a igualdad de puntos, va delante quien llegó antes a ellos.
 --
--- Borrar la cuenta (`account_delete`) borra el usuario de Auth y, con él, todo lo suyo (también sus piezas, Tarea 8.7).
+-- Tarea 8.22: imagen de perfil en `accounts.avatar` (null = la inicial del alias; 'a:balon' = un avatar de dibujo de
+-- `AVATARS` en lib/avatars.ts; 'p:<id>' = su foto de `account_photos`, que la web solo guarda después de que la revise
+-- Gemini). Las fotos se denuncian desde el perfil público (`account_photo_report`): con 3 denuncias de cuentas distintas se
+-- quita y su dueño no puede subir otra en 7 días. Nunca la foto de Google.
+--
+-- Borrar la cuenta (`account_delete`) borra el usuario de Auth y, con él, todo lo suyo (también sus piezas, Tarea 8.7, y
+-- su foto, Tarea 8.22).
 -- Quien entra con Google y no llega a elegir alias no tiene cuenta: lo que dio Google se borra a los 7 días.
 -- El nivel de spoilers nunca se guarda aquí.
 -- =============================================================
@@ -80,8 +86,36 @@ alter table public.account_results add constraint account_results_game_check che
 -- El ranking suma por días
 create index if not exists account_results_ranked_day on public.account_results (day, user_id) where ranked;
 
+-- Tarea 8.22: imagen de perfil (null = la inicial; 'a:…' = avatar de dibujo; 'p:…' = su foto) y el tope de fotos por día
+alter table public.accounts add column if not exists avatar text;
+alter table public.accounts add column if not exists photo_day date;
+alter table public.accounts add column if not exists photo_tries smallint not null default 0;
+alter table public.accounts add column if not exists photo_blocked_until timestamptz;   -- tras quitarle una foto denunciada
+alter table public.accounts drop constraint if exists accounts_avatar_format;
+alter table public.accounts add constraint accounts_avatar_format check (avatar is null or avatar ~ '^(a:[a-z0-9-]{2,20}|p:[0-9a-f]{32})$');
+
+-- La foto, ya revisada (WebP o JPEG de 192 px, unos 10-20 KB). Solo una por cuenta: al cambiarla, la anterior se borra.
+create table if not exists public.account_photos (
+    id         text primary key check (id ~ '^[0-9a-f]{32}$'),   -- al azar: en el ranking nunca va el id de la cuenta
+    user_id    uuid not null references auth.users (id) on delete cascade,
+    mime       text not null check (mime in ('image/webp', 'image/jpeg')),
+    image      bytea not null check (octet_length(image) between 100 and 65536),
+    created_at timestamptz not null default now()
+);
+create index if not exists account_photos_user on public.account_photos (user_id);
+
+-- Denuncias de una foto: una por cuenta (se borran con la foto)
+create table if not exists public.account_photo_reports (
+    photo_id   text not null references public.account_photos (id) on delete cascade,
+    reporter   uuid not null references auth.users (id) on delete cascade,
+    created_at timestamptz not null default now(),
+    primary key (photo_id, reporter)
+);
+
 alter table public.accounts enable row level security;         -- sin policy: nadie las lee ni escribe directamente
 alter table public.account_results enable row level security;
+alter table public.account_photos enable row level security;
+alter table public.account_photo_reports enable row level security;
 
 -- Los resultados de una cuenta, por días y en el orden en que llegaron
 create or replace function private.account_results_json(p_user uuid) returns jsonb
@@ -99,8 +133,8 @@ as $$
 $$;
 revoke all on function private.account_results_json(uuid) from public, anon, authenticated;
 
--- La cuenta ({alias, alias_changed_at, created_at, favorites, favorites_at, elo, elo_season, results}) o null si aún no
--- ha elegido alias
+-- La cuenta ({alias, alias_changed_at, created_at, favorites, favorites_at, elo, elo_season, avatar, results}) o null si
+-- aún no ha elegido alias
 create or replace function public.account_get(p_secret text, p_user uuid) returns jsonb
 language plpgsql
 security definer
@@ -113,7 +147,7 @@ begin
     select jsonb_build_object(
                'alias', a.alias, 'alias_changed_at', a.alias_changed_at, 'created_at', a.created_at,
                'favorites', a.favorites, 'favorites_at', a.favorites_at,
-               'elo', a.elo, 'elo_season', a.elo_season,
+               'elo', a.elo, 'elo_season', a.elo_season, 'avatar', a.avatar,
                'results', private.account_results_json(a.user_id)
            ) into v_account
       from public.accounts a
@@ -288,6 +322,139 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------------------------------------
+-- Tarea 8.22: imagen de perfil
+
+-- Un avatar de dibujo ('a:balon') o la inicial (null). Si tenía foto, se borra.
+create or replace function public.account_set_avatar(p_secret text, p_user uuid, p_avatar text) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    perform private.gm_check_secret(p_secret);
+    if p_avatar is not null and p_avatar !~ '^a:[a-z0-9-]{2,20}$' then
+        raise exception 'Avatar no válido';
+    end if;
+    update public.accounts set avatar = p_avatar where user_id = p_user;
+    if not found then
+        raise exception 'Sin cuenta';
+    end if;
+    delete from public.account_photos where user_id = p_user;
+    return p_avatar;
+end;
+$$;
+
+-- Antes de revisar una foto, cuenta el intento (aprobada o no): 'ok', 'limit' (ya lleva `p_max` hoy) o 'blocked' (le
+-- quitaron una por denuncias hace menos de 7 días).
+create or replace function public.account_photo_try(p_secret text, p_user uuid, p_today date, p_max integer) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_account public.accounts;
+begin
+    perform private.gm_check_secret(p_secret);
+    if p_today is null or p_max is null or p_max < 1 then
+        raise exception 'Intento no válido';
+    end if;
+    select * into v_account from public.accounts where user_id = p_user for update;
+    if not found then
+        raise exception 'Sin cuenta';
+    end if;
+    if v_account.photo_blocked_until > now() then
+        return 'blocked';
+    end if;
+    if v_account.photo_day is not distinct from p_today and v_account.photo_tries >= p_max then
+        return 'limit';
+    end if;
+    update public.accounts
+       set photo_tries = case when photo_day is not distinct from p_today then photo_tries + 1 else 1 end,
+           photo_day = p_today
+     where user_id = p_user;
+    return 'ok';
+end;
+$$;
+
+-- Guarda la foto ya revisada (en base64) y la pone de imagen; la anterior se borra. Devuelve su id.
+create or replace function public.account_photo_save(p_secret text, p_user uuid, p_mime text, p_image text) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_id text := replace(gen_random_uuid()::text, '-', '');
+begin
+    perform private.gm_check_secret(p_secret);
+    if p_mime is null or p_mime not in ('image/webp', 'image/jpeg') or p_image is null then
+        raise exception 'Foto no válida';
+    end if;
+    if not exists (select 1 from public.accounts where user_id = p_user) then
+        raise exception 'Sin cuenta';
+    end if;
+    delete from public.account_photos where user_id = p_user;
+    insert into public.account_photos (id, user_id, mime, image) values (v_id, p_user, p_mime, decode(p_image, 'base64'));
+    update public.accounts set avatar = 'p:' || v_id where user_id = p_user;
+    return v_id;
+end;
+$$;
+
+-- Una foto para enseñarla ({mime, data} en base64), solo mientras siga siendo la imagen de su cuenta.
+create or replace function public.account_photo_get(p_secret text, p_id text) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+    v_photo jsonb;
+begin
+    perform private.gm_check_secret(p_secret);
+    select jsonb_build_object('mime', p.mime, 'data', encode(p.image, 'base64')) into v_photo
+      from public.account_photos p
+      join public.accounts a on a.user_id = p.user_id and a.avatar = 'p:' || p.id
+     where p.id = p_id;
+    return v_photo;
+end;
+$$;
+
+-- Denuncia la foto de un alias (quien denuncia tiene que tener cuenta): 'ok', 'removed' (con esta llega a `p_limit`
+-- denuncias: se quita y su dueño no puede subir otra en 7 días), 'none' (no tiene foto) o 'self'.
+create or replace function public.account_photo_report(p_secret text, p_reporter uuid, p_alias_key text, p_limit integer) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_owner public.accounts;
+    v_photo text;
+begin
+    perform private.gm_check_secret(p_secret);
+    if p_limit is null or p_limit < 1 then
+        raise exception 'Denuncia no válida';
+    end if;
+    if not exists (select 1 from public.accounts where user_id = p_reporter) then
+        raise exception 'Sin cuenta';
+    end if;
+    select * into v_owner from public.accounts where alias_key = p_alias_key for update;
+    if not found or v_owner.avatar is null or v_owner.avatar not like 'p:%' then
+        return 'none';
+    end if;
+    if v_owner.user_id = p_reporter then
+        return 'self';
+    end if;
+    v_photo := substr(v_owner.avatar, 3);
+    insert into public.account_photo_reports (photo_id, reporter) values (v_photo, p_reporter) on conflict do nothing;
+    if (select count(*) from public.account_photo_reports where photo_id = v_photo) >= p_limit then
+        update public.accounts set avatar = null, photo_blocked_until = now() + interval '7 days' where user_id = v_owner.user_id;
+        delete from public.account_photos where id = v_photo;
+        return 'removed';
+    end if;
+    return 'ok';
+end;
+$$;
+
 revoke all on function public.account_get(text, uuid) from public;
 revoke all on function public.account_create(text, uuid, text, text) from public;
 revoke all on function public.account_rename(text, uuid, text, text) from public;
@@ -295,6 +462,11 @@ revoke all on function public.account_claim(text, uuid, jsonb) from public;
 revoke all on function public.account_favorites(text, uuid, jsonb, bigint) from public;
 revoke all on function public.account_set_elo(text, uuid, integer, integer) from public;
 revoke all on function public.account_delete(text, uuid) from public;
+revoke all on function public.account_set_avatar(text, uuid, text) from public;
+revoke all on function public.account_photo_try(text, uuid, date, integer) from public;
+revoke all on function public.account_photo_save(text, uuid, text, text) from public;
+revoke all on function public.account_photo_get(text, text) from public;
+revoke all on function public.account_photo_report(text, uuid, text, integer) from public;
 grant execute on function public.account_get(text, uuid) to anon, authenticated;
 grant execute on function public.account_create(text, uuid, text, text) to anon, authenticated;
 grant execute on function public.account_rename(text, uuid, text, text) to anon, authenticated;
@@ -302,6 +474,11 @@ grant execute on function public.account_claim(text, uuid, jsonb) to anon, authe
 grant execute on function public.account_favorites(text, uuid, jsonb, bigint) to anon, authenticated;
 grant execute on function public.account_set_elo(text, uuid, integer, integer) to anon, authenticated;
 grant execute on function public.account_delete(text, uuid) to anon, authenticated;
+grant execute on function public.account_set_avatar(text, uuid, text) to anon, authenticated;
+grant execute on function public.account_photo_try(text, uuid, date, integer) to anon, authenticated;
+grant execute on function public.account_photo_save(text, uuid, text, text) to anon, authenticated;
+grant execute on function public.account_photo_get(text, text) to anon, authenticated;
+grant execute on function public.account_photo_report(text, uuid, text, integer) to anon, authenticated;
 
 -- Cuentas y retos jugados:
 --   select a.alias, a.created_at, count(r.*) as resultados, sum(r.points) as puntos

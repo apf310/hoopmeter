@@ -3,6 +3,7 @@
 // La base de datos se fía de lo que le diga la web (con la clave del GM): por eso aquí se comprueba siempre el token de
 // la sesión con Supabase Auth antes de pasar el id del usuario, y los resultados solo llegan con recibo válido.
 import { accountFromRow, resultsFromRows, type AccountView } from "./account";
+import { isPhotoId, REPORTS_TO_REMOVE, sniffPhoto, type PhotoMime } from "./avatars";
 import { puntosOf, retoSeason, RETO_ID } from "./reto";
 import { verifyReceipt, receiptKey, type Receipt } from "./game-receipt";
 import { callGameDb, gameSecret } from "./game-runs";
@@ -140,4 +141,42 @@ export async function syncPassport(user: string, changes: readonly PassportChang
 /** Borra la cuenta y el usuario de Auth (el id y el email de Google). */
 export async function deleteAccount(user: string): Promise<void> {
   await db("account_delete", { p_user: user });
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Imagen de perfil (Tarea 8.22)
+
+/** Un avatar de dibujo ("a:balon") o la inicial (null); si tenía foto, se borra. */
+export async function setAvatar(user: string, avatar: string | null): Promise<void> {
+  await db("account_set_avatar", { p_user: user, p_avatar: avatar });
+}
+
+/** Cuenta un intento de foto antes de revisarla: "ok", "limit" (ya lleva los del día) o "blocked" (tras denuncias). */
+export async function tryPhoto(user: string, max: number): Promise<"ok" | "limit" | "blocked"> {
+  const status = await db("account_photo_try", { p_user: user, p_today: challengeDay(Date.now()), p_max: max });
+  return status === "limit" || status === "blocked" ? status : "ok";
+}
+
+/** Guarda la foto ya revisada y la pone de imagen: devuelve el valor de `accounts.avatar` ("p:<id>"). */
+export async function savePhoto(user: string, mime: PhotoMime, base64: string): Promise<string> {
+  const id = await db("account_photo_save", { p_user: user, p_mime: mime, p_image: base64 });
+  if (!isPhotoId(id)) throw new Error("Foto sin guardar");
+  return `p:${id}`;
+}
+
+/** Una foto para servirla, mientras siga siendo la imagen de su cuenta; null si ya no. */
+export async function getPhoto(id: string): Promise<{ mime: PhotoMime; bytes: Uint8Array<ArrayBuffer> } | null> {
+  const row = (await db("account_photo_get", { p_id: id })) as { mime?: unknown; data?: unknown } | null;
+  if (!row || typeof row.data !== "string") return null;
+  const decoded = Buffer.from(row.data, "base64");
+  const bytes = new Uint8Array(decoded.length);
+  bytes.set(decoded);
+  const mime = sniffPhoto(bytes);
+  return mime ? { mime, bytes } : null;
+}
+
+/** Denuncia la foto de un alias (`REPORTS_TO_REMOVE` la quitan). */
+export async function reportPhoto(user: string, aliasKey: string): Promise<"ok" | "removed" | "none" | "self"> {
+  const status = await db("account_photo_report", { p_reporter: user, p_alias_key: aliasKey, p_limit: REPORTS_TO_REMOVE });
+  return status === "removed" || status === "none" || status === "self" ? status : "ok";
 }
