@@ -55,7 +55,8 @@ export function SidebarFavorites() {
   if (favorites.teams.length === 0 && favorites.players.length === 0) return null;
 
   return (
-    <nav aria-label="Tus favoritos" className="min-h-0 flex-1 overflow-y-auto border-t border-slate-800 py-3">
+    // Sin scroll propio (Tarea 8B.1): si no cabe, hace scroll la Sidebar entera, con el botón-portal pegado al pie
+    <nav aria-label="Tus favoritos" className="shrink-0 border-t border-slate-800 py-3">
       <p className="flex items-center gap-2 px-6 pb-2 font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
         <Star className="size-3.5 fill-orange-500 text-orange-500" />
         Favoritos

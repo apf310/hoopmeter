@@ -148,7 +148,7 @@ async function endLocalSession() {
 }
 
 /**
- * La sesión para empezar un reto (Tarea 8.6): con ella la partida es de la cuenta y puntúa en el ranking. Sin sesión
+ * La sesión para empezar una partida (Tareas 8.6 y 8B.2): con ella la partida es de la cuenta y entra en el top. Sin sesión
  * guardada no descarga nada; si algo falla, se juega sin ella (no puntúa, pero se juega).
  */
 export async function sessionHeaders(): Promise<Record<string, string>> {
@@ -161,7 +161,7 @@ export async function sessionHeaders(): Promise<Record<string, string>> {
   }
 }
 
-/** Para las llamadas del ranking y las ligas: el token de la sesión, o null sin ella. */
+/** El token de la sesión, o null sin ella. */
 export async function sessionToken(): Promise<string | null> {
   const headers = await sessionHeaders();
   return headers.Authorization?.slice("Bearer ".length) ?? null;

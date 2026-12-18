@@ -1,15 +1,12 @@
-// Tests de los premios de los Juegos (Tareas 8.7, 8.15 y 8.18). Se lanzan con `npm test`.
+// Tests de los premios de los Juegos (Tareas 8.7, 8.15, 8.18 y 8B.1). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addDays } from "./game-day.ts";
-import { streakOf, type ChallengeId } from "./games.ts";
 import { PRIZE_REST, prizeVideoPose, PRIZE_VIDEO_DURATION, revealPose, REVEAL_SECONDS } from "./prize-video.ts";
-import { LIGAS, puntosOf } from "./reto.ts";
+import { LIGAS } from "./ligas.ts";
 import {
   AWARDED_PIECES,
   bestPiece,
   canchaLiga,
-  canchaPrizes,
   DAY_MAX,
   dayShares,
   engraving,
@@ -20,12 +17,9 @@ import {
   pieceTitle,
   pieceLook,
   pieceWhen,
-  retoSeasonPoints,
   seasonForm,
   showcaseOf,
   streakMarks,
-  streakPrizes,
-  streakSpan,
   toggleShowcase,
   type Piece,
   type PieceId,
@@ -50,7 +44,8 @@ function piece(piece: PieceId, extra: Partial<Piece> = {}): Piece {
 
 describe("qué se reparte", () => {
   it("Tarea 8.18: el Parqué ya no (era de las ligas privadas); las demás, sí", () => {
-    assert.deepEqual(AWARDED_PIECES, ["espiral", "cancha", "fundador", "constancia"]);
+    // Tarea 8B.1: solo Fundador; lo demás era del Reto
+    assert.deepEqual(AWARDED_PIECES, ["fundador"]);
   });
 
   it("un Parqué ya ganado se sigue viendo como siempre", () => {
@@ -169,77 +164,6 @@ describe("el dibujo sale de los resultados", () => {
     assert.match(pieceFacts(piece("parque", { league: "Peña" }))[2], /Peña/);
     assert.match(pieceFacts(piece("cancha", { place: 5, points: 1004, data: { liga: "mvp" } })).join(" "), /MVP.*1004 puntos/);
     assert.match(pieceFacts(piece("espiral", { league: "Peña" }))[2], /Acero/);
-  });
-});
-
-describe("cancha: la primera vez en cada liga, cada temporada", () => {
-  const reto = (day: string, points: number) => ({ day, game: "reto", points });
-  const days = (from: string, n: number, points: number) => Array.from({ length: n }, (_, i) => reto(addDays(from, i), points));
-
-  it("al subir de liga, su cancha con el día y los puntos", () => {
-    // 20 + 20 = 40: Amateur (30) el segundo día
-    const out = canchaPrizes([reto("2026-12-01", 20), reto("2026-12-02", 20), reto("2026-12-03", 0)]);
-    assert.deepEqual(out, [{ season: 2026, tier: 1, day: "2026-12-02", points: 40 }]);
-  });
-
-  it("bajar y volver a subir en la misma temporada no da otra", () => {
-    // Amateur con 30; un fallo baja a 25 (Barrio) y otro acierto vuelve a Amateur
-    const out = canchaPrizes([reto("2026-12-01", 15), reto("2026-12-02", 15), reto("2026-12-03", 0), reto("2026-12-04", 10)]);
-    assert.equal(puntosOf([reto("2026-12-01", 15), reto("2026-12-02", 15), reto("2026-12-03", 0)]).points, 25);
-    assert.deepEqual(out.map((c) => [c.tier, c.day]), [[1, "2026-12-02"]]);
-  });
-
-  it("cada temporada, otra vez; la liga en la que empieza tras el reinicio no cuenta", () => {
-    // 2026-27: hasta Universidad (100); en octubre baja dos ligas (Barrio) y vuelve a subir
-    const list = [...days("2027-09-01", 6, 20), ...days("2027-10-01", 2, 20)];
-    const out = canchaPrizes(list);
-    assert.deepEqual(out.map((c) => [c.season, c.tier]), [[2026, 1], [2026, 2], [2027, 1]]);
-  });
-
-  it("los puntos de cada temporada, sin el reinicio de octubre", () => {
-    const list = [...days("2027-09-01", 6, 20), ...days("2027-10-01", 2, 20)];
-    assert.deepEqual(retoSeasonPoints(list), [{ season: 2026, points: 120 }, { season: 2027, points: 40 }]);
-    assert.deepEqual(retoSeasonPoints([]), []);
-  });
-});
-
-describe("Constancia: la racha de la cuenta", () => {
-  const TODAY = "2026-12-31";
-  const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i));
-  const results = (list: string[], games: ChallengeId[] = ["mas-o-menos"]) => list.flatMap((day) => games.map((game) => ({ day, game })));
-
-  it("la racha entera, con los días que salvó un escudo", () => {
-    const played = [...days("2026-12-01", 10), ...days("2026-12-12", 20)];
-    const span = streakSpan(played, TODAY);
-    assert.equal(span[0], "2026-12-01");
-    assert.equal(span.at(-1), TODAY);
-    assert.ok(span.includes("2026-12-11"), "el 11 lo salvó un escudo");
-    assert.equal(span.filter((d) => played.includes(d)).length, streakOf(played, TODAY).days);
-    // Hoy aún sin jugar: hasta ayer
-    assert.equal(streakSpan(days("2026-12-01", 30), TODAY).at(-1), "2026-12-30");
-    assert.deepEqual(streakSpan([], TODAY), []);
-  });
-
-  it("a los 30 días, su Constancia con los retos de cada día", () => {
-    const list = days("2026-12-02", 30);
-    const out = streakPrizes([...results(list), ...results(["2026-12-05"], ["reto", "carrera"])], TODAY);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].target, 30);
-    assert.equal(out[0].season, 2026);
-    assert.equal(out[0].data.from, "2026-12-02");
-    assert.equal(out[0].data.days.length, 30);
-    assert.equal(out[0].data.days[3], 3);
-    assert.equal(streakPrizes(results(days("2026-12-03", 29)), TODAY).length, 0);
-  });
-
-  it("la de 100, en la temporada en que se cumple", () => {
-    const out = streakPrizes(results(days("2027-07-01", 100)), "2027-10-08");
-    assert.deepEqual(out.map((p) => [p.target, p.season]), [[30, 2026], [100, 2027]]);
-  });
-
-  it("lo jugado tras una racha rota no cuenta", () => {
-    const out = streakPrizes(results([...days("2026-10-01", 40), ...days("2026-11-20", 10)]), "2026-11-29");
-    assert.equal(out.length, 0);
   });
 });
 

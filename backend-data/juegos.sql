@@ -18,12 +18,17 @@
 -- partida por reto y día: volver a empezar devuelve la que ya tenía (así nadie se queda con la mejor de varias para el
 -- ranking). Todas se borran a los cuatro días (el Pulso de premios.sql las necesita).
 -- Sin la variable, o si Supabase falla, la web lleva las partidas en la memoria de cada instancia.
+--
+-- Tarea 8B.2 (portal de Minijuegos, modo libre): partidas 'libre:mas-o-menos', 'libre:tiro-ciego', 'libre:radar',
+-- 'libre:carrera-oculta' y 'libre:3x3', sin límite diario (con sesión, todas las que quieras: el récord de cada cuenta lo
+-- apunta `minijuegos.sql` al acabar) y fotos del día 'libre:radar', 'libre:tiro-ciego' y 'libre:carrera-oculta' (a quién
+-- se puede decir y quién puede salir). Una partida por cuenta, reto y día sigue valiendo solo para los de antes.
 -- =============================================================
 
 create table if not exists public.game_runs (
     id          uuid primary key,
-    game        text not null,                       -- 'reto' (Tarea 8.13), 'mas-o-menos', 'adivina', 'carrera', '3x3' o 'tiro'
-    day         date not null,                       -- día del reto (España, cambia a las 7:00)
+    game        text not null,                       -- 'libre:{juego}' (Tarea 8B.2); antes 'reto', 'mas-o-menos', 'adivina'…
+    day         date not null,                       -- día del reto o del portal (España, cambia a las 7:00)
     step        smallint not null default 0,         -- preguntas ya contestadas
     state       jsonb not null,                      -- preguntas con su solución, respuestas y reloj (nunca sale tal cual)
     score       smallint not null default 0,         -- puntos (2 por acierto; en Adivina y Carrera oculta, 20 a la primera)
@@ -35,8 +40,10 @@ create table if not exists public.game_runs (
 
 alter table public.game_runs add column if not exists user_id uuid;
 create index if not exists game_runs_created_at on public.game_runs (created_at);
--- Una partida por cuenta, reto y día (Tarea 8.6)
-create unique index if not exists game_runs_user_game_day on public.game_runs (user_id, game, day) where user_id is not null;
+-- Una partida por cuenta, reto y día (Tarea 8.6), salvo las del modo libre (Tarea 8B.2)
+drop index if exists public.game_runs_user_game_day;
+create unique index if not exists game_runs_user_game_day_retos on public.game_runs (user_id, game, day)
+    where user_id is not null and game not like 'libre:%';
 
 alter table public.game_runs enable row level security;  -- sin policy: nadie la lee ni escribe directamente
 
@@ -85,15 +92,17 @@ as $$
 declare
     v_id uuid;
     v_play jsonb;
+    -- Tarea 8B.2: el modo libre del portal
+    v_libre boolean := p_game in ('libre:mas-o-menos', 'libre:tiro-ciego', 'libre:radar', 'libre:carrera-oculta', 'libre:3x3');
 begin
     perform private.gm_check_secret(p_secret);
     -- El Reto (Tarea 8.17) lleva dentro la partida de su juego: {v: 2, day, game, run: {answers, ...}}
     v_play := case when p_game = 'reto' and p_state ? 'run' then p_state -> 'run' else p_state end;
-    if p_game is null or p_game not in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro') or p_day is null
+    if p_game is null or (p_game not in ('reto', 'mas-o-menos', 'adivina', 'carrera', '3x3', 'tiro') and not v_libre) or p_day is null
        or jsonb_typeof(v_play -> 'answers') is distinct from 'array' or jsonb_array_length(v_play -> 'answers') <> 0
        or ((p_game = 'mas-o-menos' or (p_game = 'reto' and p_state ->> 'game' = 'mas-o-menos'))
            and jsonb_typeof(v_play -> 'questions') is distinct from 'array')
-       or length(p_state::text) > 40000 then
+       or length(p_state::text) > (case when v_libre then 120000 else 40000 end) then
         raise exception 'Partida no válida';
     end if;
 
@@ -102,11 +111,17 @@ begin
     insert into public.game_pars (game, day, n, median)
         select r.game, r.day, count(*), percentile_cont(0.5) within group (order by r.score)
           from public.game_runs r
-         where r.day <= p_day - 2 and r.finished_at is not null
+         where r.day <= p_day - 2 and r.finished_at is not null and r.game not like 'libre:%'
          group by r.game, r.day
         on conflict (game, day) do nothing;
     -- Cuatro días: el Pulso (premios.sql) se reparte 48 h después de cerrar el día y dibuja la velocidad de cada respuesta
     delete from public.game_runs where created_at < now() - interval '4 days';
+
+    -- Modo libre: sin límite (el récord lo apunta minijuegos.sql al acabar)
+    if v_libre then
+        insert into public.game_runs (id, game, day, state, user_id) values (p_id, p_game, p_day, p_state, p_user);
+        return p_id;
+    end if;
 
     if p_user is not null then
         select r.id into v_id from public.game_runs r where r.user_id = p_user and r.game = p_game and r.day = p_day;
@@ -115,7 +130,7 @@ begin
         end if;
     end if;
     insert into public.game_runs (id, game, day, state, user_id) values (p_id, p_game, p_day, p_state, p_user)
-        on conflict (user_id, game, day) where user_id is not null do nothing;
+        on conflict (user_id, game, day) where user_id is not null and game not like 'libre:%' do nothing;
     if found then
         return p_id;
     end if;
@@ -156,7 +171,7 @@ declare
 begin
     perform private.gm_check_secret(p_secret);
     if jsonb_typeof(v_play -> 'answers') is distinct from 'array' or jsonb_array_length(v_play -> 'answers') <> p_step + 1
-       or length(p_state::text) > 40000 then
+       or length(p_state::text) > 120000 then
         raise exception 'Respuesta no válida';
     end if;
 
@@ -187,9 +202,9 @@ grant execute on function public.game_run_advance(text, uuid, integer, jsonb, in
 -- =============================================================
 
 create table if not exists public.game_days (
-    game       text not null,                        -- 'reto' (Tarea 8.13), 'adivina', 'carrera', '3x3' o 'tiro'
+    game       text not null,                        -- 'libre:radar'… (Tarea 8B.2); antes 'reto', 'adivina', 'carrera', '3x3' o 'tiro'
     day        date not null,                        -- día del reto (España, cambia a las 7:00)
-    target     integer not null,                     -- el jugador del día (nunca sale de aquí hasta acabar la partida)
+    target     integer not null,                     -- el jugador del día (nunca sale de aquí hasta acabar la partida); 0 en el modo libre
     state      jsonb,                                -- la foto del día; null pasada una semana
     created_at timestamptz not null default now(),
     primary key (game, day)
@@ -222,7 +237,8 @@ declare
     v_state jsonb;
 begin
     perform private.gm_check_secret(p_secret);
-    if p_game is null or p_game not in ('reto', 'adivina', 'carrera', '3x3', 'tiro') or p_day is null or p_target is null
+    if p_game is null or p_game not in ('reto', 'adivina', 'carrera', '3x3', 'tiro', 'libre:radar', 'libre:tiro-ciego', 'libre:carrera-oculta')
+       or p_day is null or p_target is null
        or jsonb_typeof(p_state -> 'target') is distinct from 'number' or (p_state ->> 'target')::integer is distinct from p_target
        or length(p_state::text) > (case when p_game = '3x3' then 800000 else 300000 end) then
         raise exception 'Reto no válido';

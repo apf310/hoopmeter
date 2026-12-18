@@ -1,7 +1,7 @@
 "use client";
 
 // Premios en el dispositivo (Tarea 8.7): `/api/premios` (los tuyos, con sesión), con
-// caché en memoria para que volver a /juegos o a /cuenta sea instantáneo. Nada se guarda en el dispositivo.
+// caché en memoria para que volver al portal (/minijuegos) o a /cuenta sea instantáneo. Nada se guarda en el dispositivo.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { sessionToken, useAccount } from "@/lib/account-store";
 import { parsePieces, type Piece } from "@/lib/prizes";

@@ -1,23 +1,21 @@
-// Tiro Ciego (Tarea 8.11): adivinar al jugador del día por su mapa de tiro. Puro y sin dependencias (tests con `node --test`).
+// Tiro Ciego (Tarea 8.11; modo libre con 3 vidas desde la 8B.2): adivinar jugadores por su mapa de tiro. Puro y sin
+// dependencias (tests con `node --test`).
 //
-// Igual para todos, como Adivina el jugador (8.3): un jugador al día (cambia a las 7:00 de España) entre los ~120 más
-// conocidos, sin repetir en dos meses. Se ve su mapa de tiro en hexágonos (tamaño = cuánto tira desde ahí, color =
-// acierto frente a la media de la liga en esa zona), sin nombre ni equipo, y hay 6 intentos: cada fallo destapa una
-// pista, de la más floja a la más fuerte (conferencia, posición, edad, salario y equipo). Así el mapa manda y no es un
-// calco de Adivina, que compara cada intento. La solución, las pistas que tocan, el número de intento y los puntos viven
-// en el servidor (`tiro-ciego-store.ts` y `/api/juegos/tiro-ciego`); como la solución es la misma para todos y se podría
-// copiar, da 20 puntos como mucho y nunca premio de campeón (Tarea 8.6).
+// Se ve el mapa de tiro de un jugador en hexágonos (tamaño = cuánto tira desde ahí, color = acierto frente a la media de la
+// liga en esa zona), sin nombre ni equipo, y se dice quién es. Cada acierto suma 1 y trae otro (al azar entre los ~120
+// más conocidos con muestra suficiente: `minShots`); cada fallo quita una de las 3 vidas de la partida y destapa otra
+// pista del jugador en curso (de salida, la conferencia; después posición, edad, salario y equipo). Con la tercera vida
+// perdida se acaba y se destapa. El jugador en curso, su mapa y las vidas viven en el servidor (`tiro-ciego-store.ts`).
 //
-// Spoilers: el mapa es de esta temporada **hasta antes de la última jornada empezada** (como la clasificación de los
-// Niveles 1 y 2) o, si aún lleva pocos tiros (octubre), de la temporada cerrada anterior. Todo sale de la "foto del día"
-// que congela el servidor con el primer jugador del día: nada del último partido, igual en los tres niveles.
-import { ageOn, positionKey, type Conference, type PublicSuspect, type Rng } from "./adivina.ts";
+// Spoilers: los mapas son de esta temporada **hasta antes de la última jornada empezada** (como la clasificación de los
+// Niveles 1 y 2), con la fecha de corte que congela la foto del día: nada del último partido, igual en los tres niveles.
+import { ageOn, positionKey, type Conference, type PublicSuspect } from "./adivina.ts";
 import { positionName } from "./carrera.ts";
 import { SHOT_ZONES } from "./game-format.ts";
 import { zoneOf } from "./game-pbp.ts";
-import type { Mark } from "./games.ts";
+import { applyMove, currentMoves, indexCheck, isPlayerStreak, isStreakOver, newPlayerStreak, type PlayerStreak } from "./racha.ts";
 
-/** Color del reto (tarjeta de `/juegos` y acentos de su página). */
+/** Color del juego (acentos de su página). */
 export const TIRO_COLOR = "#a3e635";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -182,18 +180,20 @@ export type TiroRow = {
 
 export type TeamInfo = { abbr: string; name: string; conf: Conference | null };
 
-/** Tiros de campo de cada jugador en una temporada (hasta antes de la última jornada empezada). */
-export type SeasonShots = { season: string; counts: ReadonlyMap<number, number> };
-
 /** Los conocidos: titulares de 75+ de media o contratos de 20 M$+ (los ~120 de más media; sin media, por salario). */
 export const KNOWN_MEDIA = 75;
 export const KNOWN_SALARY = 20_000_000;
 export const KNOWN_MIN_MINUTES = 20;
 export const TARGET_POOL = 120;
-/** Tiros para que el mapa diga algo (unos 10 partidos de un titular). */
-export const MIN_SHOTS = 150;
-/** Días sin repetir jugador. */
-export const REPEAT_DAYS = 60;
+/** Muestra suficiente para que el mapa diga algo: 220 tiros de campo... */
+export const FULL_SAMPLE = 220;
+/** ...desde que la temporada lleva 20 partidos; antes, la parte proporcional (y nunca menos de 30). */
+export const FULL_SAMPLE_GAMES = 20;
+export const MIN_SAMPLE = 30;
+
+/** Tiros que hacen falta cuando el que más partidos lleva ha jugado `maxGames`. */
+export const minShots = (maxGames: number): number =>
+  Math.max(MIN_SAMPLE, Math.ceil((FULL_SAMPLE * Math.min(FULL_SAMPLE_GAMES, Math.max(0, maxGames))) / FULL_SAMPLE_GAMES));
 
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
@@ -228,38 +228,14 @@ export function knownPlayers(rows: readonly TiroRow[]): TiroRow[] {
     .slice(0, TARGET_POOL);
 }
 
-/**
- * El jugador del día y de qué temporada es su mapa: al azar entre los conocidos con un mapa que diga algo (esta
- * temporada con `MIN_SHOTS` tiros o, si no, la anterior) y que no hayan salido en `REPEAT_DAYS` días (si ya han salido
- * todos, entre todos). null si no hay nadie.
- */
-export function pickTarget(
-  rows: readonly TiroRow[],
-  teams: ReadonlyMap<number, unknown>,
-  current: SeasonShots,
-  previous: SeasonShots,
-  recent: ReadonlySet<number>,
-  rng: Rng
-): { row: TiroRow; season: string } | null {
-  const candidates = knownPlayers(rows).flatMap((row) => {
-    if (!teams.has(row.teamId!)) return [];
-    if ((current.counts.get(row.id) ?? 0) >= MIN_SHOTS) return [{ row, season: current.season }];
-    if ((previous.counts.get(row.id) ?? 0) >= MIN_SHOTS) return [{ row, season: previous.season }];
-    return [];
-  });
-  const fresh = candidates.filter((c) => !recent.has(c.row.id));
-  const pool = fresh.length > 0 ? fresh : candidates;
-  return pool.length === 0 ? null : pool[Math.floor(rng() * pool.length)];
-}
-
 // ---------------------------------------------------------------------------------------------------------
-// Pistas: una más con cada fallo, de la más floja a la más fuerte
+// Pistas: la conferencia de salida y una más con cada fallo, de la más floja a la más fuerte
 
 export type ClueKey = "conf" | "pos" | "age" | "salary" | "team";
 export const CLUE_ORDER: readonly ClueKey[] = ["conf", "pos", "age", "salary", "team"];
 export const CLUE_LABEL: Record<ClueKey, string> = { conf: "Conferencia", pos: "Posición", age: "Edad", salary: "Salario", team: "Equipo" };
 
-/** Lo que se sabe del jugador del día (de su equipo de hoy, aunque el mapa sea de la temporada pasada). */
+/** Lo que se sabe de cada jugador que puede salir (de su equipo de hoy). */
 export type Profile = {
   conf: Conference | null;
   /** "G", "G-F", "F-C"… */
@@ -298,56 +274,61 @@ export function clueText(key: ClueKey, profile: Profile): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Foto del día
+// Foto del día: a quién se puede decir, quién puede salir y hasta qué día son los mapas
 
-export type DayPuzzle = {
-  v: 1;
+export type TiroPhoto = {
+  v: 2;
   day: string;
-  /** El jugador del día: nunca sale del servidor hasta acabar la partida. */
-  target: number;
-  map: ShotMap;
-  profile: Profile;
+  target: 0;
+  season: string;
+  /** Los mapas, con los tiros de antes de este día (la última jornada empezada al hacer la foto); null = temporada cerrada. */
+  before: string | null;
   /** A quién se puede decir: los jugadores en activo con equipo, por orden alfabético. */
   suspects: PublicSuspect[];
+  /** Los que pueden salir (conocidos y con muestra suficiente) y sus pistas. */
+  profiles: Record<string, Profile>;
 };
 
-/** Lo que ve el cliente antes de jugar: el mapa y a quién se puede decir. */
-export type PublicPuzzle = { day: string; map: ShotMap; suspects: PublicSuspect[] };
-
-export function buildPuzzle(
-  target: TiroRow,
-  map: ShotMap,
+/**
+ * La foto del día: `counts` = tiros de campo de cada jugador en `season` antes de `before`. null si nadie llega a la
+ * muestra (sin tiros cargados).
+ */
+export function tiroPhoto(
   rows: readonly TiroRow[],
   teams: ReadonlyMap<number, TeamInfo>,
+  counts: ReadonlyMap<number, number>,
+  season: string,
+  before: string | null,
   day: string
-): DayPuzzle | null {
-  const team = target.teamId === null ? undefined : teams.get(target.teamId);
-  if (!team) return null;
+): TiroPhoto | null {
+  const maxGames = rows.reduce((max, row) => (row.radar?.season === season ? Math.max(max, num(row.radar.games_played) ?? 0) : max), 0);
+  const need = minShots(maxGames);
+  const profiles: Record<string, Profile> = {};
+  for (const row of knownPlayers(rows)) {
+    const team = teams.get(row.teamId!);
+    if (!team || (counts.get(row.id) ?? 0) < need) continue;
+    profiles[String(row.id)] = {
+      conf: team.conf,
+      pos: positionKey(row.position),
+      age: ageOn(row.birthDate, day),
+      salary: row.salary,
+      salaryApprox: row.salary !== null && row.salaryApprox,
+      teamId: row.teamId!,
+      team: team.name,
+    };
+  }
+  if (Object.keys(profiles).length === 0) return null;
   const suspects = rows
     .flatMap((row): PublicSuspect[] => {
       const t = row.teamId === null ? undefined : teams.get(row.teamId);
       return t ? [{ id: row.id, name: row.name, teamId: row.teamId!, team: t.abbr }] : [];
     })
     .sort((a, b) => a.name.localeCompare(b.name, "es") || a.id - b.id);
-  return {
-    v: 1,
-    day,
-    target: target.id,
-    map,
-    profile: {
-      conf: team.conf,
-      pos: positionKey(target.position),
-      age: ageOn(target.birthDate, day),
-      salary: target.salary,
-      salaryApprox: target.salary !== null && target.salaryApprox,
-      teamId: target.teamId!,
-      team: team.name,
-    },
-    suspects,
-  };
+  return { v: 2, day, target: 0, season, before, suspects, profiles };
 }
 
-export const publicPuzzle = (puzzle: DayPuzzle): PublicPuzzle => ({ day: puzzle.day, map: puzzle.map, suspects: puzzle.suspects });
+/** Los que pueden salir. */
+export const tiroCandidates = (photo: TiroPhoto): number[] => Object.keys(photo.profiles).map(Number);
 
 const isBin = (b: unknown): b is HexBin => Array.isArray(b) && b.length === 5 && b.every((n) => Number.isInteger(n));
 
@@ -368,111 +349,124 @@ const isSuspect = (s: unknown): s is PublicSuspect => {
   return !!x && Number.isInteger(x.id) && typeof x.name === "string" && Number.isInteger(x.teamId) && typeof x.team === "string";
 };
 
+const isProfile = (p: unknown): p is Profile => {
+  const x = p as Profile | null;
+  return !!x && Number.isInteger(x.teamId) && typeof x.team === "string" && (x.salary === null || typeof x.salary === "number");
+};
+
 /** Lo que vuelve de la base de datos, sin fiarse de la forma. */
-export function isDayPuzzle(value: unknown): value is DayPuzzle {
-  const p = value as DayPuzzle | null;
+export function isTiroPhoto(value: unknown): value is TiroPhoto {
+  const p = value as TiroPhoto | null;
   return (
     !!p &&
-    p.v === 1 &&
+    p.v === 2 &&
     typeof p.day === "string" &&
-    Number.isInteger(p.target) &&
-    isShotMap(p.map) &&
-    !!p.profile &&
-    Number.isInteger(p.profile.teamId) &&
-    typeof p.profile.team === "string" &&
+    p.target === 0 &&
+    typeof p.season === "string" &&
+    (p.before === null || typeof p.before === "string") &&
     Array.isArray(p.suspects) &&
     p.suspects.every(isSuspect) &&
-    p.suspects.some((s) => s.id === p.target)
+    !!p.profiles &&
+    typeof p.profiles === "object" &&
+    Object.keys(p.profiles).length > 0 &&
+    Object.entries(p.profiles).every(([id, profile]) => Number.isInteger(Number(id)) && isProfile(profile))
   );
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Partida
+// Partida: racha de jugadores con 3 vidas (`racha.ts`)
 
-export const MAX_GUESSES = 6;
-/** Puntos según el intento en que se acierta (20 como mucho, como Adivina). Sin acertar, 0, pero cuenta para la racha. */
-export const POINTS_BY_GUESS: readonly number[] = [20, 17, 14, 11, 8, 5];
+export const LIVES = 3;
+/** Pistas a la vista de salida (la conferencia). */
+export const FREE_CLUES = 1;
 
-export const pointsFor = (attempts: number, solved: boolean): number => (solved ? (POINTS_BY_GUESS[attempts - 1] ?? 0) : 0);
+/** El jugador en curso con su mapa (lo carga el servidor al sacarlo). */
+export type TiroTarget = { id: number; map: ShotMap };
 
-/** La partida en el servidor (nunca sale tal cual): el jugador del día y los ids que se han dicho. */
-export type TiroRun = { v: 1; day: string; target: number; answers: number[] };
+/** La partida en el servidor (nunca sale tal cual): los ids que se han dicho y el jugador en curso con su mapa. */
+export type TiroRun = PlayerStreak<number, TiroTarget>;
 
-export const newRun = (puzzle: Pick<DayPuzzle, "day" | "target">): TiroRun => ({ v: 1, day: puzzle.day, target: puzzle.target, answers: [] });
+export const newTiroRun = (day: string, first: TiroTarget): TiroRun => newPlayerStreak(day, first);
 
-export function isTiroRun(value: unknown): value is TiroRun {
-  const run = value as TiroRun | null;
-  return (
-    !!run &&
-    run.v === 1 &&
-    typeof run.day === "string" &&
-    Number.isInteger(run.target) &&
-    Array.isArray(run.answers) &&
-    run.answers.length <= MAX_GUESSES &&
-    run.answers.every((id) => Number.isInteger(id))
-  );
-}
-
-/** Cómo va: si ha acertado, en qué intento, cuántos fallos, si ha acabado y sus puntos. */
-export function runScore(run: TiroRun): { solved: boolean; attempts: number; misses: number; finished: boolean; points: number } {
-  const hit = run.answers.indexOf(run.target);
-  const solved = hit >= 0;
-  const attempts = solved ? hit + 1 : run.answers.length;
-  return { solved, attempts, misses: solved ? attempts - 1 : attempts, finished: solved || attempts >= MAX_GUESSES, points: pointsFor(attempts, solved) };
-}
+/** Vidas perdidas: cada intento que no fue un acierto. */
+export const missesOf = (run: Pick<TiroRun, "answers" | "done">): number => run.answers.length - run.done.length;
 
 export type GuessRow = PublicSuspect & { hit: boolean };
 export type RevealedClue = { key: ClueKey; text: string };
 
-export type RunSummary = { points: number; attempts: number; solved: boolean; rows: string[]; /** Lo añade la API (Tarea 8.5, `game-receipt.ts`). */ receipt?: string };
-
-export type RunView = {
+export type TiroView = {
   day: string;
-  guesses: GuessRow[];
-  /** Las pistas destapadas: una por fallo (todas al acabar). */
+  /** El mapa del jugador en curso; null si ya no quedan. */
+  map: ShotMap | null;
+  /** Las pistas destapadas del jugador en curso: la conferencia y una por fallo con él (todas al perder). */
   clues: RevealedClue[];
-  solved: boolean;
+  /** Los intentos con el jugador en curso. */
+  guesses: GuessRow[];
+  /** Vidas que quedan. */
+  lives: number;
+  /** Intentos de toda la partida: el número de la jugada siguiente. */
+  moves: number;
+  /** Jugadores acertados: la racha. */
+  score: number;
   finished: boolean;
-  /** El jugador del día, solo al acabar. */
+  /** El que se ha escapado, solo al perder. */
   answer: (PublicSuspect & { profile: Profile }) | null;
-  summary: RunSummary | null;
+  /** El último acertado (para el "¡Era él!"). */
+  previous: PublicSuspect | null;
 };
 
-/** Para compartir: una fila con un cuadro por intento (🟥 los fallos, 🟩 el acierto). Nunca el nombre. */
-export const shareRow = (guesses: readonly Pick<GuessRow, "hit">[]): string => guesses.map((g): Mark => (g.hit ? "o" : "x")).join("");
-
-export function viewRun(run: TiroRun, puzzle: DayPuzzle): RunView {
-  const byId = new Map(puzzle.suspects.map((s) => [s.id, s]));
-  const targetId = byId.has(run.target) ? run.target : puzzle.target;
-  const guesses = run.answers.flatMap((id): GuessRow[] => {
+export function viewTiro(run: TiroRun, photo: TiroPhoto): TiroView {
+  const byId = new Map(photo.suspects.map((s) => [s.id, s]));
+  const current = run.current;
+  const profile = current ? photo.profiles[String(current.id)] : undefined;
+  const moves = current ? currentMoves(run) : [];
+  const guesses = moves.flatMap((id): GuessRow[] => {
     const s = byId.get(id);
-    return s ? [{ ...s, hit: id === targetId }] : [];
+    return s ? [{ ...s, hit: id === current?.id }] : [];
   });
-  const { solved, attempts, misses, finished, points } = runScore(run);
-  const shown = finished ? CLUE_ORDER.length : Math.min(misses, CLUE_ORDER.length);
+  const shown = run.over ? CLUE_ORDER.length : Math.min(CLUE_ORDER.length, FREE_CLUES + moves.length);
+  const last = run.done.at(-1);
+  const previous = last === undefined ? undefined : byId.get(last);
+  const target = current ? byId.get(current.id) : undefined;
   return {
     day: run.day,
+    map: current?.map ?? null,
+    clues: profile ? CLUE_ORDER.slice(0, shown).map((key) => ({ key, text: clueText(key, profile) })) : [],
     guesses,
-    clues: CLUE_ORDER.slice(0, shown).map((key) => ({ key, text: clueText(key, puzzle.profile) })),
-    solved,
-    finished,
-    answer: finished ? { ...byId.get(targetId)!, profile: puzzle.profile } : null,
-    summary: finished ? { points, attempts, solved, rows: [shareRow(guesses)] } : null,
+    lives: Math.max(0, LIVES - missesOf(run)),
+    moves: run.answers.length,
+    score: run.done.length,
+    finished: isStreakOver(run),
+    answer: run.over && target && profile ? { ...target, profile } : null,
+    previous: previous ?? null,
   };
 }
 
 export type GuessError = "out-of-order" | "unknown-player" | "repeated";
 
 /**
- * Intento `index` diciendo `playerId`. Lo decide el servidor: un intento ya contestado devuelve lo que contó
- * (`changed` false), y ni un jugador que no está en la lista ni uno ya dicho gastan intento.
+ * Intento `index` diciendo `playerId`. Lo decide el servidor: un intento ya contestado devuelve lo que hay (`changed`
+ * false), y ni un jugador que no está en la lista ni uno ya dicho con este jugador gastan vida. `next` = el siguiente
+ * jugador con su mapa si acierta (lo carga el servidor antes; null = no quedan).
  */
-export function guessRun(run: TiroRun, puzzle: DayPuzzle, index: number, playerId: number): { state: TiroRun; outcome: RunView; changed: boolean } | { error: GuessError } {
-  if (!Number.isInteger(index) || index < 0) return { error: "out-of-order" };
-  if (index < run.answers.length) return { state: run, outcome: viewRun(run, puzzle), changed: false };
-  if (index !== run.answers.length || runScore(run).finished) return { error: "out-of-order" };
-  if (!puzzle.suspects.some((s) => s.id === playerId)) return { error: "unknown-player" };
-  if (run.answers.includes(playerId)) return { error: "repeated" };
-  const state: TiroRun = { ...run, answers: [...run.answers, playerId] };
-  return { state, outcome: viewRun(state, puzzle), changed: true };
+export function guessTiro(
+  run: TiroRun,
+  photo: TiroPhoto,
+  index: number,
+  playerId: number,
+  next: TiroTarget | null
+): { state: TiroRun; outcome: TiroView; changed: boolean } | { error: GuessError } {
+  const check = indexCheck(run, index);
+  if (check === "replay") return { state: run, outcome: viewTiro(run, photo), changed: false };
+  if (check === "out-of-order" || !run.current) return { error: "out-of-order" };
+  if (!photo.suspects.some((s) => s.id === playerId)) return { error: "unknown-player" };
+  if (currentMoves(run).includes(playerId)) return { error: "repeated" };
+  const hit = playerId === run.current.id;
+  const lost = !hit && missesOf(run) + 1 >= LIVES;
+  const state = applyMove(run, playerId, { hit, lost }, next);
+  return { state, outcome: viewTiro(state, photo), changed: true };
 }
+
+export const isTiroRun = (value: unknown): value is TiroRun =>
+  isPlayerStreak(value, (m) => Number.isInteger(m), (c) => !!c && typeof c === "object" && isShotMap((c as TiroTarget).map)) &&
+  missesOf(value as TiroRun) <= LIVES;

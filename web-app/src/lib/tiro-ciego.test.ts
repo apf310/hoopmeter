@@ -1,43 +1,42 @@
-// Tests de Tiro Ciego (Tarea 8.11). Se lanzan con `npm test`.
+// Tests de Tiro Ciego (Tarea 8.11; modo libre con 3 vidas, 8B.2). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { seededRng } from "./adivina.ts";
-import { CHALLENGES } from "./games.ts";
 import {
-  buildPuzzle,
   buildShotMap,
   CLUE_ORDER,
   clueText,
-  guessRun,
+  FULL_SAMPLE,
+  guessTiro,
   hexCenter,
   hexOf,
   hexScales,
   hexTones,
-  isDayPuzzle,
+  isTiroPhoto,
   isTiroRun,
   KNOWN_SALARY,
   knownPlayers,
-  MAX_GUESSES,
-  MIN_SHOTS,
-  newRun,
-  pickTarget,
-  POINTS_BY_GUESS,
-  publicPuzzle,
-  runScore,
+  LIVES,
+  MIN_SAMPLE,
+  minShots,
+  newTiroRun,
   salaryText,
   TARGET_POOL,
-  viewRun,
-  type DayPuzzle,
+  tiroCandidates,
+  tiroPhoto,
+  viewTiro,
   type HexBin,
   type ShotTuple,
   type TeamInfo,
+  type TiroPhoto,
   type TiroRow,
   type TiroRun,
+  type TiroTarget,
 } from "./tiro-ciego.ts";
 
 const DAY = "2026-12-02";
 const SEASON = "2026-27";
 const PREV = "2025-26";
+const BEFORE = "2026-12-01";
 
 const TEAMS = new Map<number, TeamInfo>([
   [1, { abbr: "DEN", name: "Denver Nuggets", conf: "West" }],
@@ -58,7 +57,6 @@ function row(id: number, r: Partial<TiroRow> = {}, radar: Partial<TiroRow["radar
   };
 }
 
-const counts = (season: string, entries: [number, number][]) => ({ season, counts: new Map(entries) });
 
 describe("Tiro Ciego: el mapa en hexágonos", () => {
   it("cada punto cae en el hexágono cuyo centro tiene más cerca", () => {
@@ -150,50 +148,67 @@ describe("Tiro Ciego: el jugador del día", () => {
     );
   });
 
-  it("mapa de esta temporada si lleva tiros; si no, de la anterior; sin ninguno de los dos, fuera", () => {
-    const rows = [row(1, {}, { overall: 90 }), row(2, {}, { overall: 88 }), row(3, {}, { overall: 86 })];
-    const current = counts(SEASON, [[1, MIN_SHOTS], [2, 40], [3, 10]]);
-    const previous = counts(PREV, [[2, 900]]);
-    const seen = new Map<number, string>();
-    for (let seed = 0; seed < 40; seed++) {
-      const pick = pickTarget(rows, TEAMS, current, previous, new Set(), seededRng(seed))!;
-      seen.set(pick.row.id, pick.season);
-    }
-    assert.deepEqual(Object.fromEntries(seen), { 1: SEASON, 2: PREV });
+  it("muestra suficiente: 220 tiros desde los 20 partidos; antes, la parte proporcional (30 como poco)", () => {
+    assert.equal(minShots(20), FULL_SAMPLE);
+    assert.equal(minShots(60), FULL_SAMPLE);
+    assert.equal(minShots(10), 110);
+    assert.equal(minShots(1), MIN_SAMPLE);
+    assert.equal(minShots(0), MIN_SAMPLE);
   });
 
-  it("sin repetir en dos meses (salvo que hayan salido todos)", () => {
-    const rows = [row(1, {}, { overall: 90 }), row(2, {}, { overall: 88 })];
-    const current = counts(SEASON, [[1, 500], [2, 500]]);
-    const previous = counts(PREV, []);
-    for (let seed = 0; seed < 30; seed++) assert.equal(pickTarget(rows, TEAMS, current, previous, new Set([1]), seededRng(seed))!.row.id, 2);
-    assert.ok(pickTarget(rows, TEAMS, current, previous, new Set([1, 2]), seededRng(1)));
-    assert.equal(pickTarget(rows, TEAMS, counts(SEASON, []), previous, new Set(), seededRng(1)), null);
+  it("la foto del día: pueden salir los conocidos con muestra suficiente; se puede decir a todos", () => {
+    const rows = [
+      row(1, { salary: 51_400_000 }, { overall: 90 }),
+      row(2, { teamId: 2 }, { overall: 88 }),
+      row(3, {}, { overall: 86 }),
+      row(4, { name: "Álex Pérez" }, { overall: 60 }),
+    ];
+    const counts = new Map([[1, FULL_SAMPLE], [2, FULL_SAMPLE - 1], [3, 900], [4, 900]]);
+    const photo = tiroPhoto(rows, TEAMS, counts, SEASON, BEFORE, DAY)!;
+    assert.deepEqual(tiroCandidates(photo).sort(), [1, 3], "el 2 no llega a 220 tiros; el 4 no es conocido");
+    assert.deepEqual(photo.profiles["1"], { conf: "West", pos: "F", age: 31, salary: 51_400_000, salaryApprox: false, teamId: 1, team: "Denver Nuggets" });
+    assert.deepEqual(photo.suspects.map((s) => s.id), [4, 1, 2, 3], "por orden alfabético");
+    assert.ok(isTiroPhoto(photo));
+    assert.ok(isTiroPhoto(JSON.parse(JSON.stringify(photo))));
+    assert.equal(isTiroPhoto({ ...photo, profiles: {} }), false);
+    assert.equal(isTiroPhoto({ ...photo, target: 1 }), false);
+    assert.equal(tiroPhoto(rows, TEAMS, new Map(), SEASON, BEFORE, DAY), null, "sin tiros cargados");
+  });
+
+  it("al principio de la temporada basta la parte proporcional", () => {
+    const rows = [row(1, {}, { overall: 90, games_played: 5 }), row(2, {}, { overall: 88, games_played: 4 })];
+    const photo = tiroPhoto(rows, TEAMS, new Map([[1, 60], [2, 50]]), SEASON, BEFORE, DAY)!;
+    assert.equal(minShots(5), 55);
+    assert.deepEqual(tiroCandidates(photo), [1]);
   });
 });
 
-function puzzle(): DayPuzzle {
+function photo(): TiroPhoto {
   const rows = [row(10, { salary: 51_400_000 }), row(11, { teamId: 2 }), row(12), row(13, { name: "Álex Pérez" })];
-  const map = buildShotMap([[0, 5, 1, 0]], SEASON, "2026-11-30", 1);
-  return buildPuzzle(rows[0], map, rows, TEAMS, DAY)!;
+  return tiroPhoto(rows, TEAMS, new Map([[10, 900], [11, 900], [12, 900]]), SEASON, BEFORE, DAY)!;
 }
 
-const play = (answers: number[]): TiroRun => ({ ...newRun(puzzle()), answers });
+const target = (id: number): TiroTarget => ({ id, map: buildShotMap([[0, 5, 1, 0]], SEASON, "2026-11-30", 1) });
+
+/** Juega los ids en orden; con cada acierto entra el siguiente de `nexts`. */
+function play(ids: number[], nexts: (number | null)[] = [11, 12, null]): TiroRun {
+  const p = photo();
+  let run = newTiroRun(DAY, target(10));
+  let n = 0;
+  for (const [index, id] of ids.entries()) {
+    const hit = id === run.current?.id;
+    const next = nexts[n];
+    const result = guessTiro(run, p, index, id, next == null ? null : target(next));
+    assert.ok(!("error" in result), `intento ${index}`);
+    if (hit) n++;
+    run = result.state;
+  }
+  return run;
+}
 
 describe("Tiro Ciego: pistas y partida", () => {
-  it("la foto del día: el perfil del jugador y a quién se puede decir; al cliente, sin el jugador", () => {
-    const p = puzzle();
-    assert.ok(isDayPuzzle(p));
-    assert.deepEqual(p.profile, { conf: "West", pos: "F", age: 31, salary: 51_400_000, salaryApprox: false, teamId: 1, team: "Denver Nuggets" });
-    assert.deepEqual(p.suspects.map((s) => s.id), [13, 10, 11, 12], "por orden alfabético");
-    const pub = publicPuzzle(p);
-    assert.deepEqual(Object.keys(pub).sort(), ["day", "map", "suspects"]);
-    assert.ok(!JSON.stringify(pub).includes("Denver Nuggets"), "ni el equipo ni el perfil");
-    assert.equal(isDayPuzzle({ ...p, target: 99 }), false);
-  });
-
   it("pistas como se leen; el salario, nunca inventado", () => {
-    const p = puzzle().profile;
+    const p = photo().profiles["10"];
     assert.deepEqual(
       CLUE_ORDER.map((k) => clueText(k, p)),
       ["Oeste", "Alero", "31 años", "51,4 M$", "Denver Nuggets"]
@@ -203,44 +218,62 @@ describe("Tiro Ciego: pistas y partida", () => {
     assert.equal(salaryText(2_296_274, true), "≈ 2,3 M$");
   });
 
-  it("cada fallo destapa una pista; al acabar, todas y el jugador", () => {
-    const p = puzzle();
-    assert.equal(viewRun(play([]), p).clues.length, 0);
-    const two = viewRun(play([11, 12]), p);
-    assert.deepEqual(two.clues.map((c) => c.key), ["conf", "pos"]);
+  it("de salida, la conferencia; cada fallo con el jugador destapa otra; mientras se juega, ni su nombre ni su equipo", () => {
+    const p = photo();
+    const start = viewTiro(newTiroRun(DAY, target(10)), p);
+    assert.deepEqual(start.clues.map((c) => c.key), ["conf"]);
+    assert.equal(start.lives, LIVES);
+    const two = viewTiro(play([11, 12]), p);
+    assert.deepEqual(two.clues.map((c) => c.key), ["conf", "pos", "age"]);
+    assert.equal(two.lives, 1);
     assert.equal(two.answer, null);
-    assert.equal(two.summary, null);
-    const won = viewRun(play([11, 12, 10]), p);
-    assert.equal(won.clues.length, CLUE_ORDER.length);
-    assert.equal(won.answer?.id, 10);
-    assert.deepEqual(won.summary, { points: POINTS_BY_GUESS[2], attempts: 3, solved: true, rows: ["xxo"] });
+    assert.ok(!JSON.stringify(two).includes("Jugador 10") && !JSON.stringify(two).includes("Denver Nuggets"));
   });
 
-  it("puntos 20/17/14/11/8/5, sin acertar 0; seis intentos", () => {
-    assert.deepEqual(POINTS_BY_GUESS, [20, 17, 14, 11, 8, 5]);
-    assert.equal(CHALLENGES.find((c) => c.id === "reto")?.maxPoints, POINTS_BY_GUESS[0]);
-    assert.equal(runScore(play([10])).points, 20);
-    const lost = runScore(play([11, 12, 13, 1, 2, 3]));
-    assert.deepEqual(lost, { solved: false, attempts: MAX_GUESSES, misses: MAX_GUESSES, finished: true, points: 0 });
+  it("cada acierto suma 1 y trae otro jugador con sus pistas de salida; las vidas son de toda la partida", () => {
+    const p = photo();
+    const view = viewTiro(play([11, 10]), p);
+    assert.equal(view.score, 1);
+    assert.equal(view.lives, LIVES - 1);
+    assert.equal(view.previous?.id, 10);
+    assert.deepEqual(view.guesses, []);
+    assert.deepEqual(view.clues.map((c) => c.key), ["conf"]);
+    assert.ok(view.map);
+    // Ya con el 11: dos fallos más y se acaba
+    const over = viewTiro(play([11, 10, 12, 13]), p);
+    assert.equal(over.finished, true);
+    assert.equal(over.lives, 0);
+    assert.equal(over.score, 1);
+    assert.equal(over.answer?.id, 11);
+    assert.equal(over.clues.length, CLUE_ORDER.length, "al perder, todas las pistas");
   });
 
-  it("el servidor manda: repetir un intento devuelve lo que contó; ni repetidos ni desconocidos gastan intento", () => {
-    const p = puzzle();
+  it("sin más jugadores que sacar, se acaba con la racha entera", () => {
+    const view = viewTiro(play([10, 11, 12]), photo());
+    assert.equal(view.finished, true);
+    assert.equal(view.score, 3);
+    assert.equal(view.map, null);
+    assert.equal(view.answer, null);
+  });
+
+  it("el servidor manda: repetir un intento devuelve lo que contó; ni repetidos ni desconocidos gastan vida", () => {
+    const p = photo();
     const run = play([11]);
-    const again = guessRun(run, p, 0, 12);
+    const again = guessTiro(run, p, 0, 12, null);
     assert.ok(!("error" in again) && !again.changed && again.state.answers[0] === 11);
-    assert.deepEqual(guessRun(run, p, 1, 11), { error: "repeated" });
-    assert.deepEqual(guessRun(run, p, 1, 999), { error: "unknown-player" });
-    assert.deepEqual(guessRun(run, p, 2, 12), { error: "out-of-order" });
-    assert.deepEqual(guessRun(play([10]), p, 1, 12), { error: "out-of-order" }, "acabada");
-    const next = guessRun(run, p, 1, 12);
-    assert.ok(!("error" in next) && next.changed && next.outcome.clues.length === 2);
+    assert.deepEqual(guessTiro(run, p, 1, 11, null), { error: "repeated" });
+    assert.deepEqual(guessTiro(run, p, 1, 999, null), { error: "unknown-player" });
+    assert.deepEqual(guessTiro(run, p, 2, 12, null), { error: "out-of-order" });
+    assert.deepEqual(guessTiro(play([11, 12, 13]), p, 3, 10, null), { error: "out-of-order" }, "acabada");
+    const next = guessTiro(run, p, 1, 12, null);
+    assert.ok(!("error" in next) && next.changed && next.outcome.lives === 1);
   });
 
   it("la partida guardada, sin fiarse de la forma", () => {
-    assert.ok(isTiroRun(play([1, 2])));
-    assert.equal(isTiroRun({ ...play([]), answers: [1, 2, 3, 4, 5, 6, 7] }), false);
+    assert.ok(isTiroRun(JSON.parse(JSON.stringify(play([11, 10])))));
+    assert.equal(isTiroRun({ ...play([]), answers: [1, 2, 3, 4] }), false, "más fallos que vidas");
     assert.equal(isTiroRun({ ...play([]), answers: ["1"] }), false);
+    assert.equal(isTiroRun({ ...play([]), current: { id: 10, map: {} } }), false);
     assert.equal(isTiroRun(null), false);
   });
 });

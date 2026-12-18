@@ -1,18 +1,17 @@
-// Carrera oculta (Tarea 8.4): adivinar al jugador del día por sus temporadas. Puro y sin dependencias (tests con `node --test`).
+// Carrera oculta (Tarea 8.4; racha del modo libre desde la 8B.2): adivinar jugadores por sus temporadas. Puro y sin
+// dependencias (tests con `node --test`).
 //
-// Igual para todos, como Adivina el jugador (8.3): un jugador al día (cambia a las 7:00 de España), mitad leyendas y
-// mitad figuras en activo, siempre con cinco temporadas o más y sin repetir en dos meses. Se ve su carrera temporada a
-// temporada (edad, partidos, puntos, rebotes y asistencias), sin nombre ni equipos, y hay 6 intentos: cada fallo
-// destapa una pista (posición y altura, país, draft, palmarés e iniciales). "Con equipos o sin ellos": sus equipos se
-// pueden ver en cualquier momento a cambio de la mitad de los puntos. Desde la Tarea 8.17, uno de los juegos del Reto: la
-// solución, las pistas que tocan, el número de intento y los puntos (la escala del Reto) viven en el servidor
-// (`reto-server.ts` y `/api/juegos/reto`).
+// Se ve la carrera de un jugador temporada a temporada (edad, partidos, puntos, rebotes y asistencias), sin nombre ni
+// equipos, y hay 6 jugadas: cada fallo destapa una pista (posición y altura, país, draft, palmarés e iniciales) y ver
+// sus equipos gasta una. Acertar suma 1 a la racha y trae otro (mitad leyendas y mitad figuras en activo, siempre con
+// cinco temporadas o más); quedarse sin jugadas acaba la partida. El jugador en curso, su carrera y sus pistas viven en
+// el servidor (`carrera-store.ts`).
 //
-// Todo sale de la "foto del día" que congela el servidor al empezar el día (las temporadas del job diario de ese
-// momento): nada depende del último partido, igual en los tres niveles de spoilers.
+// Todo sale del job diario (temporadas guardadas), con la lista de quién se puede decir congelada en la foto del día:
+// nada depende del último partido, igual en los tres niveles de spoilers.
 import { parseHeight, positionKey, STAR_SALARY, type Rng } from "./adivina.ts";
-import type { Mark } from "./games.ts";
 import { LEGEND_AWARDS } from "./player-card.ts";
+import { applyMove, currentMoves, indexCheck, isPlayerStreak, isStreakOver, newPlayerStreak, pickNext, type PlayerStreak } from "./racha.ts";
 import { countryLabel } from "./places.ts";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -153,17 +152,15 @@ export function careerTimeline(seasons: readonly Pick<CareerSeason, "season">[])
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Quién se puede decir y quién puede ser el del día
+// Quién se puede decir y quién puede salir
 
 /** Lo que viaja al buscador: nombre y equipo de hoy (null si está retirado o sin equipo). */
 export type CareerSuspect = { id: number; name: string; teamId: number | null; team: string | null; retired: boolean };
 
 /** Para entrar en el buscador: dos temporadas guardadas o más (con una no hay carrera que adivinar). */
 export const GUESSABLE_MIN_SEASONS = 2;
-/** Para ser el del día: cinco o más, con forma de carrera. */
+/** Para salir: cinco o más, con forma de carrera. */
 export const TARGET_MIN_SEASONS = 5;
-/** Días sin repetir jugador. */
-export const REPEAT_DAYS = 60;
 /** Figura en activo por su contrato: el mismo corte que Adivina el jugador. */
 export { STAR_SALARY };
 
@@ -179,7 +176,7 @@ export function buildSuspects(players: readonly PlayerRow[], seasonCount: Readon
 }
 
 /**
- * Candidatos a jugador del día: las leyendas (todas son figuras) y, en activo, las figuras con la carrera completa: por
+ * Los que pueden salir: las leyendas (todas son figuras) y, en activo, las figuras con la carrera completa: por
  * su contrato (25 M$+) o por haber sido All-Star (un veterano con contrato mínimo sigue siendo LeBron).
  */
 export function targetCandidates(
@@ -197,7 +194,7 @@ export function targetCandidates(
   };
 }
 
-/** Lo que dicen las pistas del jugador del día. */
+/** Lo que dicen las pistas de cada jugador. */
 export type Profile = {
   pos: string | null;
   cm: number | null;
@@ -226,21 +223,6 @@ export function initialsOf(name: string): string {
     .join(" ");
 }
 
-export type DayPuzzle = {
-  v: 1;
-  day: string;
-  /** El jugador del día: nunca sale del servidor hasta acabar la partida. */
-  target: number;
-  /** La temporada en curso de la liga: si es la última suya, se marca "en curso". */
-  current: string;
-  seasons: CareerSeason[];
-  profile: Profile;
-  suspects: CareerSuspect[];
-};
-
-/** Lo que ve el cliente antes de jugar: su carrera sin equipos y a quién se puede decir. */
-export type PublicPuzzle = { day: string; current: string; seasons: PublicSeason[]; suspects: CareerSuspect[] };
-
 export type PuzzleData = {
   players: readonly PlayerRow[];
   seasons: readonly SeasonRow[];
@@ -248,56 +230,80 @@ export type PuzzleData = {
   teams: ReadonlyMap<number, TeamInfo>;
 };
 
-/**
- * Foto del día: mitad y mitad entre leyendas y jugadores en activo (al azar entre los que no han salido en
- * `REPEAT_DAYS` días; si ya han salido todos, entre todos), su carrera, sus pistas y a quién se puede decir.
- * null si no hay candidatos.
- */
-export function buildPuzzle(data: PuzzleData, day: string, recent: ReadonlySet<number>, rng: Rng): DayPuzzle | null {
+/** Temporadas de cada jugador y la más reciente guardada (la de la liga). */
+function seasonsByPlayer(rows: readonly SeasonRow[]): { byPlayer: Map<number, SeasonRow[]>; current: string | null } {
   const byPlayer = new Map<number, SeasonRow[]>();
   let current: string | null = null;
-  for (const row of data.seasons) {
+  for (const row of rows) {
     if (seasonStart(row.season) === null) continue;
     (byPlayer.get(row.playerId) ?? byPlayer.set(row.playerId, []).get(row.playerId)!).push(row);
     if (current === null || row.season > current) current = row.season;
   }
+  return { byPlayer, current };
+}
+
+/** La foto del día: a quién se puede decir y quién puede salir (leyendas y figuras en activo, por separado). */
+export type CarreraPhoto = {
+  v: 2;
+  day: string;
+  target: 0;
+  /** La temporada en curso de la liga: si es la última de un jugador, se marca "en curso". */
+  current: string;
+  suspects: CareerSuspect[];
+  legends: number[];
+  active: number[];
+};
+
+/** null si no hay nadie que pueda salir. */
+export function carreraPhoto(data: PuzzleData, day: string): CarreraPhoto | null {
+  const { byPlayer, current } = seasonsByPlayer(data.seasons);
   if (!current) return null;
   const seasonCount = new Map([...byPlayer].map(([id, rows]) => [id, rows.length]));
-
   const { legends, active } = targetCandidates(data.players, seasonCount, data.honours);
-  const fresh = (list: PlayerRow[]) => list.filter((p) => !recent.has(p.id));
-  let groups = [fresh(legends), fresh(active)].filter((g) => g.length > 0);
-  if (groups.length === 0) groups = [legends, active].filter((g) => g.length > 0);
-  if (groups.length === 0) return null;
-  const group = groups.length === 1 ? groups[0] : groups[rng() < 0.5 ? 0 : 1];
-  const target = group[Math.floor(rng() * group.length)];
-
-  const seasons = careerOf(byPlayer.get(target.id) ?? [], data.teams);
+  if (legends.length + active.length === 0) return null;
   return {
-    v: 1,
+    v: 2,
     day,
-    target: target.id,
+    target: 0,
     current,
-    seasons,
-    profile: {
-      pos: positionKey(target.position),
-      cm: parseHeight(target.height),
-      country: target.country,
-      draftYear: target.draftYear,
-      draftNumber: target.draftNumber,
-      honours: data.honours.get(target.id) ?? { champion: 0, mvp: 0, allstar: 0 },
-      initials: initialsOf(target.name),
-    },
     suspects: buildSuspects(data.players, seasonCount, data.teams),
+    legends: legends.map((p) => p.id),
+    active: active.map((p) => p.id),
   };
 }
 
-export const publicPuzzle = (puzzle: DayPuzzle): PublicPuzzle => ({
-  day: puzzle.day,
-  current: puzzle.current,
-  seasons: puzzle.seasons.map(({ season, age, gp, pts, reb, ast }) => ({ season, age, gp, pts, reb, ast })),
-  suspects: puzzle.suspects,
-});
+/** El siguiente: mitad y mitad entre leyendas y en activo, al azar entre los que no han salido en la partida. */
+export function pickCarrera(photo: Pick<CarreraPhoto, "legends" | "active">, used: ReadonlySet<number>, rng: Rng): number | null {
+  const groups = [photo.legends, photo.active].filter((g) => g.some((id) => !used.has(id)));
+  if (groups.length === 0) return null;
+  return pickNext(groups.length === 1 ? groups[0] : groups[rng() < 0.5 ? 0 : 1], used, rng);
+}
+
+/** El jugador en curso con su carrera (con equipos) y sus pistas: lo carga el servidor al sacarlo. */
+export type CarreraTarget = { id: number; seasons: CareerSeason[]; profile: Profile };
+
+/** Los datos de un jugador para jugarlo (`data` puede traer solo los suyos); null si no está o no tiene temporadas. */
+export function carreraTarget(data: PuzzleData, id: number): CarreraTarget | null {
+  const player = data.players.find((p) => p.id === id);
+  const seasons = careerOf(
+    data.seasons.filter((row) => row.playerId === id && seasonStart(row.season) !== null),
+    data.teams
+  );
+  if (!player || seasons.length === 0) return null;
+  return {
+    id,
+    seasons,
+    profile: {
+      pos: positionKey(player.position),
+      cm: parseHeight(player.height),
+      country: player.country,
+      draftYear: player.draftYear,
+      draftNumber: player.draftNumber,
+      honours: data.honours.get(id) ?? { champion: 0, mvp: 0, allstar: 0 },
+      initials: initialsOf(player.name),
+    },
+  };
+}
 
 const isNumOrNull = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v));
 
@@ -318,25 +324,37 @@ const isSuspect = (s: unknown): s is CareerSuspect => {
   return !!x && Number.isInteger(x.id) && typeof x.name === "string" && (x.teamId === null || Number.isInteger(x.teamId)) && typeof x.retired === "boolean";
 };
 
+const isIds = (ids: unknown): ids is number[] => Array.isArray(ids) && ids.every((id) => Number.isInteger(id));
+
 /** Lo que vuelve de la base de datos, sin fiarse de la forma. */
-export function isDayPuzzle(value: unknown): value is DayPuzzle {
-  const p = value as DayPuzzle | null;
-  const h = p?.profile?.honours;
+export function isCarreraPhoto(value: unknown): value is CarreraPhoto {
+  const p = value as CarreraPhoto | null;
   return (
     !!p &&
-    p.v === 1 &&
+    p.v === 2 &&
     typeof p.day === "string" &&
-    Number.isInteger(p.target) &&
+    p.target === 0 &&
     typeof p.current === "string" &&
-    Array.isArray(p.seasons) &&
-    p.seasons.length > 0 &&
-    p.seasons.every(isSeason) &&
-    !!h &&
-    [h.champion, h.mvp, h.allstar].every((n) => Number.isInteger(n)) &&
-    typeof p.profile.initials === "string" &&
     Array.isArray(p.suspects) &&
     p.suspects.every(isSuspect) &&
-    p.suspects.some((s) => s.id === p.target)
+    isIds(p.legends) &&
+    isIds(p.active) &&
+    p.legends.length + p.active.length > 0
+  );
+}
+
+export function isCarreraTarget(value: unknown): value is CarreraTarget {
+  const t = value as CarreraTarget | null;
+  const h = t?.profile?.honours;
+  return (
+    !!t &&
+    Number.isInteger(t.id) &&
+    Array.isArray(t.seasons) &&
+    t.seasons.length > 0 &&
+    t.seasons.every(isSeason) &&
+    !!h &&
+    [h.champion, h.mvp, h.allstar].every((n) => Number.isInteger(n)) &&
+    typeof t.profile.initials === "string"
   );
 }
 
@@ -385,138 +403,112 @@ export function clueText(key: ClueKey, profile: Profile): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Partida
+// Partida: racha de jugadores (`racha.ts`)
 
-export const MAX_GUESSES = 6;
-/** Puntos según el intento en que se acierta (20 como mucho: Tarea 8.6). Sin acertar, 0, pero cuenta para la racha. */
-/** 10 como mucho (Tarea 8.14, como cada reto de las ligas): la mitad de los de antes, redondeando hacia arriba. */
-export const POINTS_BY_GUESS: readonly number[] = [10, 9, 7, 6, 4, 3];
-/** Con los equipos a la vista, la mitad (redondeando hacia arriba): 5, 5, 4, 3, 2 y 2. */
-export const POINTS_WITH_TEAMS: readonly number[] = POINTS_BY_GUESS.map((p) => Math.ceil(p / 2));
-
-export const pointsFor = (attempts: number, solved: boolean, withTeams: boolean): number =>
-  solved ? ((withTeams ? POINTS_WITH_TEAMS : POINTS_BY_GUESS)[attempts - 1] ?? 0) : 0;
+/** Jugadas con cada jugador: decir uno o ver sus equipos (que gasta una). */
+export const MAX_MOVES = 6;
 
 /** La jugada de ver los equipos (las demás son el id del jugador que se dice). */
 export const TEAMS_MOVE = "teams";
 export type Move = number | typeof TEAMS_MOVE;
-/** Seis intentos y, como mucho una vez, ver los equipos. */
-export const MAX_MOVES = MAX_GUESSES + 1;
 
-/**
- * La partida en el servidor (nunca sale tal cual): el jugador del día y las jugadas en orden (jugadores dichos y, si
- * los ha visto, cuándo vio los equipos). Las pistas salen siempre de la foto del día.
- */
-export type CarreraRun = { v: 1; day: string; target: number; answers: Move[] };
+/** La partida en el servidor (nunca sale tal cual): las jugadas en orden y el jugador en curso con su carrera. */
+export type CarreraRun = PlayerStreak<Move, CarreraTarget>;
 
-export const newRun = (puzzle: Pick<DayPuzzle, "day" | "target">): CarreraRun => ({ v: 1, day: puzzle.day, target: puzzle.target, answers: [] });
+export const newCarreraRun = (day: string, first: CarreraTarget): CarreraRun => newPlayerStreak(day, first);
 
 const isGuess = (move: Move): move is number => typeof move === "number";
-
-export function isCarreraRun(value: unknown): value is CarreraRun {
-  const run = value as CarreraRun | null;
-  return (
-    !!run &&
-    run.v === 1 &&
-    typeof run.day === "string" &&
-    Number.isInteger(run.target) &&
-    Array.isArray(run.answers) &&
-    run.answers.length <= MAX_MOVES &&
-    run.answers.every((m) => m === TEAMS_MOVE || Number.isInteger(m)) &&
-    run.answers.filter((m) => m === TEAMS_MOVE).length <= 1 &&
-    run.answers.filter((m) => m !== TEAMS_MOVE).length <= MAX_GUESSES
-  );
-}
-
-/** Cómo va: si ha acertado, en qué intento, si ha visto los equipos, si ha acabado y sus puntos. */
-export function runScore(run: CarreraRun): { solved: boolean; attempts: number; misses: number; withTeams: boolean; finished: boolean; points: number } {
-  const guesses = run.answers.filter(isGuess);
-  const hit = guesses.indexOf(run.target);
-  const solved = hit >= 0;
-  const attempts = solved ? hit + 1 : guesses.length;
-  const withTeams = run.answers.includes(TEAMS_MOVE);
-  return {
-    solved,
-    attempts,
-    misses: solved ? attempts - 1 : attempts,
-    withTeams,
-    finished: solved || attempts >= MAX_GUESSES,
-    points: pointsFor(attempts, solved, withTeams),
-  };
-}
 
 /** Un intento ya contestado. */
 export type GuessRow = CareerSuspect & { hit: boolean };
 
 export type RevealedClue = { key: ClueKey; text: string };
 
-export type RunSummary = { points: number; attempts: number; solved: boolean; withTeams: boolean; rows: string[]; /** Lo añade la API (Tarea 8.5, `game-receipt.ts`): para pasar el resultado a la cuenta. */ receipt?: string };
-
-export type RunView = {
+export type CarreraView = {
   day: string;
-  /** Jugadas hechas (intentos y ver los equipos): el número de la siguiente. */
-  step: number;
-  guesses: GuessRow[];
-  /** Las pistas destapadas: una por fallo (todas al acabar). */
-  clues: RevealedClue[];
-  /** Sus equipos, temporada a temporada (en el orden de la carrera), al verlos o al acabar. */
+  current: string;
+  /** La carrera del jugador en curso, sin equipos; null si ya no quedan. */
+  seasons: PublicSeason[] | null;
+  /** Sus equipos, temporada a temporada (en el orden de la carrera), al verlos o al perder. */
   teams: CareerTeam[][] | null;
+  /** Las pistas destapadas del jugador en curso: una por fallo (todas al perder). */
+  clues: RevealedClue[];
+  /** Los intentos con el jugador en curso. */
+  guesses: GuessRow[];
+  /** Jugadas que quedan con este jugador. */
+  left: number;
+  /** Jugadas de toda la partida: el número de la siguiente. */
+  moves: number;
+  /** Ha visto los equipos del jugador en curso. */
   withTeams: boolean;
-  solved: boolean;
+  /** Jugadores acertados: la racha. */
+  score: number;
   finished: boolean;
-  /** El jugador del día, solo al acabar. */
+  /** El que se ha escapado, solo al perder. */
   answer: CareerSuspect | null;
-  summary: RunSummary | null;
+  /** El último acertado (para el "¡Era él!"). */
+  previous: CareerSuspect | null;
 };
 
-/**
- * Para compartir (🟩🟨🟥): una fila con un cuadro por intento, 🟥 los fallos y el acierto 🟩 (🟨 si fue con los
- * equipos a la vista). Nunca el nombre.
- */
-export const shareRow = (guesses: readonly Pick<GuessRow, "hit">[], withTeams: boolean): string =>
-  guesses.map((g): Mark => (g.hit ? (withTeams ? "c" : "o") : "x")).join("");
-
-export function viewRun(run: CarreraRun, puzzle: DayPuzzle): RunView {
-  const byId = new Map(puzzle.suspects.map((s) => [s.id, s]));
-  const target = byId.get(run.target) ?? byId.get(puzzle.target)!;
-  const guesses = run.answers.filter(isGuess).flatMap((id): GuessRow[] => {
+export function viewCarrera(run: CarreraRun, photo: CarreraPhoto): CarreraView {
+  const byId = new Map(photo.suspects.map((s) => [s.id, s]));
+  const current = run.current;
+  const moves = current ? currentMoves(run) : [];
+  const guesses = moves.filter(isGuess).flatMap((id): GuessRow[] => {
     const s = byId.get(id);
-    return s ? [{ ...s, hit: id === target.id }] : [];
+    return s ? [{ ...s, hit: id === current?.id }] : [];
   });
-  const { solved, attempts, misses, withTeams, finished, points } = runScore(run);
-  const shown = finished ? CLUE_ORDER.length : Math.min(misses, CLUE_ORDER.length);
-  const teamsShown = withTeams || finished;
+  const misses = guesses.filter((g) => !g.hit).length;
+  const withTeams = moves.includes(TEAMS_MOVE);
+  const shown = run.over ? CLUE_ORDER.length : Math.min(misses, CLUE_ORDER.length);
+  const last = run.done.at(-1);
   return {
     day: run.day,
-    step: run.answers.length,
+    current: photo.current,
+    seasons: current ? current.seasons.map(({ season, age, gp, pts, reb, ast }) => ({ season, age, gp, pts, reb, ast })) : null,
+    teams: current && (withTeams || run.over) ? current.seasons.map((s) => s.teams) : null,
+    clues: current ? CLUE_ORDER.slice(0, shown).map((key) => ({ key, text: clueText(key, current.profile) })) : [],
     guesses,
-    clues: CLUE_ORDER.slice(0, shown).map((key) => ({ key, text: clueText(key, puzzle.profile) })),
-    teams: teamsShown ? puzzle.seasons.map((s) => s.teams) : null,
+    left: Math.max(0, MAX_MOVES - moves.length),
+    moves: run.answers.length,
     withTeams,
-    solved,
-    finished,
-    answer: finished ? target : null,
-    summary: finished ? { points, attempts, solved, withTeams, rows: [shareRow(guesses, withTeams)] } : null,
+    score: run.done.length,
+    finished: isStreakOver(run),
+    answer: run.over && current ? (byId.get(current.id) ?? null) : null,
+    previous: last === undefined ? null : (byId.get(last) ?? null),
   };
 }
 
-export type MoveError = "out-of-order" | "unknown-player" | "repeated";
+export type MoveError = "out-of-order" | "unknown-player" | "repeated" | "last-move";
 
 /**
  * Jugada `index`: decir un jugador (`move` = su id) o ver los equipos (`TEAMS_MOVE`). Lo decide el servidor: una jugada
- * ya hecha devuelve lo que contó (`changed` false), y ni un jugador que no está en la lista, ni uno ya dicho, ni ver
- * los equipos dos veces gastan nada.
+ * ya hecha devuelve lo que hay (`changed` false); ni un jugador que no está en la lista, ni uno ya dicho con este jugador,
+ * ni ver los equipos dos veces (o con la última jugada) gastan nada. `next` = el siguiente si acierta (null = no quedan).
  */
-export function playRun(run: CarreraRun, puzzle: DayPuzzle, index: number, move: Move): { state: CarreraRun; outcome: RunView; changed: boolean } | { error: MoveError } {
-  if (!Number.isInteger(index) || index < 0) return { error: "out-of-order" };
-  if (index < run.answers.length) return { state: run, outcome: viewRun(run, puzzle), changed: false };
-  if (index !== run.answers.length || runScore(run).finished) return { error: "out-of-order" };
+export function playCarrera(
+  run: CarreraRun,
+  photo: CarreraPhoto,
+  index: number,
+  move: Move,
+  next: CarreraTarget | null
+): { state: CarreraRun; outcome: CarreraView; changed: boolean } | { error: MoveError } {
+  const check = indexCheck(run, index);
+  if (check === "replay") return { state: run, outcome: viewCarrera(run, photo), changed: false };
+  if (check === "out-of-order" || !run.current) return { error: "out-of-order" };
+  const moves = currentMoves(run);
   if (move === TEAMS_MOVE) {
-    if (run.answers.includes(TEAMS_MOVE)) return { error: "repeated" };
+    if (moves.includes(TEAMS_MOVE)) return { error: "repeated" };
+    if (moves.length + 1 >= MAX_MOVES) return { error: "last-move" };
   } else {
-    if (!puzzle.suspects.some((s) => s.id === move)) return { error: "unknown-player" };
-    if (run.answers.includes(move)) return { error: "repeated" };
+    if (!photo.suspects.some((s) => s.id === move)) return { error: "unknown-player" };
+    if (moves.includes(move)) return { error: "repeated" };
   }
-  const state: CarreraRun = { ...run, answers: [...run.answers, move] };
-  return { state, outcome: viewRun(state, puzzle), changed: true };
+  const hit = move === run.current.id;
+  const lost = !hit && moves.length + 1 >= MAX_MOVES;
+  const state = applyMove(run, move, { hit, lost }, next);
+  return { state, outcome: viewCarrera(state, photo), changed: true };
 }
+
+export const isCarreraRun = (value: unknown): value is CarreraRun =>
+  isPlayerStreak(value, (m) => m === TEAMS_MOVE || Number.isInteger(m), isCarreraTarget);

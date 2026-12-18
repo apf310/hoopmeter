@@ -1,10 +1,9 @@
 // Tests de las cuentas (Tarea 8.5): lo que trae la cuenta y cómo se junta con lo del dispositivo. Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { accountFromRow, favoritesSync, mergeAccountResults, pendingReceipts, readAccountView, resultsFromRows } from "./account.ts";
-import { puntosOf } from "./reto.ts";
+import { accountFromRow, countsForRanking, favoritesSync, mergeAccountResults, pendingReceipts, RANKING_GRACE_MS, readAccountView, resultsFromRows } from "./account.ts";
 import { EMPTY_FAVORITES, parseFavorites, parseFavoritesAt, serializeFavorites, unionFavorites, type Favorites } from "./favorites.ts";
-import { EMPTY_PROGRESS, type ChallengeResult, type GamesProgress } from "./games.ts";
+import { challengeStart, EMPTY_PROGRESS, type ChallengeResult, type GamesProgress } from "./games.ts";
 
 const lakers = { id: 1610612747, name: "Los Angeles Lakers", abbreviation: "LAL" };
 const celtics = { id: 1610612738, name: "Boston Celtics", abbreviation: "BOS" };
@@ -96,12 +95,30 @@ describe("cuenta · resultados", () => {
     assert.deepEqual(pendingReceipts(device, [result("2026-11-27", "reto", 17)]), ["r1.a.b", "r1.c.d"]);
   });
 
-  it("los puntos del Reto salen igual en cualquier dispositivo con los resultados de la cuenta", () => {
+  it("los resultados del Reto salen igual en cualquier dispositivo con los de la cuenta", () => {
     const account = [result("2026-11-26", "reto", 18), result("2026-11-27", "reto", 0)];
     const phone = mergeAccountResults(progressOf([result("2026-11-26", "reto", 12)]), account);
     const laptop = mergeAccountResults(EMPTY_PROGRESS, account);
-    assert.equal(puntosOf(phone.results).points, puntosOf(laptop.results).points);
-    assert.equal(puntosOf(laptop.results).points, 13);
+    const points = (p: GamesProgress) => p.results.filter((r) => r.game === "reto").map((r) => `${r.day}:${r.points}`).sort();
+    assert.deepEqual(points(phone), points(laptop));
+  });
+});
+
+describe("cuenta · resultados con sesión", () => {
+  const USER = "6f1d7a52-3c1e-4b8a-9d2f-0a1b2c3d4e5f";
+  const OTHER = "0c9e8d7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f";
+  const day = "2026-11-28";
+  const close = challengeStart("2026-11-29");
+
+  it("solo las partidas empezadas con la sesión de esa cuenta", () => {
+    assert.equal(countsForRanking({ receiptUser: USER, user: USER, day, at: close - 1 }), true);
+    assert.equal(countsForRanking({ receiptUser: undefined, user: USER, day, at: close - 1 }), false);
+    assert.equal(countsForRanking({ receiptUser: OTHER, user: USER, day, at: close - 1 }), false);
+  });
+
+  it("lo que llega pasado el cierre del día (y su margen) ya no cuenta", () => {
+    assert.equal(countsForRanking({ receiptUser: USER, user: USER, day, at: close + RANKING_GRACE_MS - 1 }), true);
+    assert.equal(countsForRanking({ receiptUser: USER, user: USER, day, at: close + RANKING_GRACE_MS }), false);
   });
 });
 

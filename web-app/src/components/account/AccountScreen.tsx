@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Dices, Flame, LogOut, Medal, Pencil, RefreshCw, Star, Trash2, Trophy } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Dices, LogOut, Pencil, RefreshCw, Star, Trash2, Trophy } from "lucide-react";
 import { transferSummary } from "@/lib/account";
 import {
   completeSignIn,
@@ -18,12 +18,12 @@ import {
 } from "@/lib/account-store";
 import { ALIAS_MAX, checkAlias, suggestAlias } from "@/lib/alias";
 import { useFavorites } from "@/lib/favorites-store";
-import { playedDays, streakOf } from "@/lib/games";
-import { formatPoints, ligaOf, puntosOf } from "@/lib/reto";
-import { useChallengeClock, useGamesProgress } from "@/lib/games-store";
+import { useGamesProgress } from "@/lib/games-store";
 import { LEGAL } from "@/lib/legal";
+import { PORTAL_PATH } from "@/lib/nav";
+import { usePassport } from "@/lib/pasaporte-store";
+import { useMyPrizes } from "@/lib/prizes-client";
 import { cn } from "@/lib/utils";
-import { LigaArt } from "@/components/juegos/liga/LigaArt";
 import { MyPrizes } from "@/components/prizes/MyPrizes";
 import { AvatarSection } from "./AvatarSection";
 import { GoogleButton } from "./GoogleButton";
@@ -31,7 +31,7 @@ import { UserAvatar } from "./UserAvatar";
 
 type Ready = Extract<AccountState, { status: "ready" }>;
 
-/** Solo rutas de la propia app ("/juegos"), nunca otra web. */
+/** Solo rutas de la propia app ("/minijuegos"), nunca otra web. */
 const internalPath = (value: string | null): string | null => (value && /^\/(?!\/)[\w\-/]*$/.test(value) ? value : null);
 
 const monthYear = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric", timeZone: "Europe/Madrid" });
@@ -139,16 +139,17 @@ function SignedOut({ notice, back }: { notice?: string; back: string | null }) {
     <>
       <Header kicker="Opcional · gratis" title="Tu cuenta" />
       <section aria-label="Qué ganas con la cuenta" className="grid divide-y divide-slate-800 border-b border-slate-800 md:grid-cols-3 md:divide-x md:divide-y-0">
-        <Benefit icon={Trophy} title="Tus puntos, tu liga y tu racha, a salvo">
-          En el móvil y en el ordenador, y aunque borres los datos del navegador. Lo que ya has jugado aquí pasa a tu cuenta.
+        <Benefit icon={Star} title="Tus favoritos, en todos tus dispositivos">
+          Marca un equipo en el móvil y la portada del ordenador ya sale con sus partidos primero, aunque borres los datos del
+          navegador.
         </Benefit>
-        <Benefit icon={Star} title="Tus favoritos y tu pasaporte, contigo">
-          Marca un equipo en el móvil y la portada del ordenador ya sale con sus partidos primero. Los partidos que has visto
-          no se pierden al cambiar de móvil.
+        <Benefit icon={BookOpen} title="Tu pasaporte, a salvo">
+          Los partidos que has visto, tus notas, los sellos de las 30 franquicias y tus insignias no se pierden al cambiar de
+          móvil.
         </Benefit>
-        <Benefit icon={Medal} title="Ranking y premios">
-          Con tu alias, compite con todo Hoopmeter en el ranking del Reto y gana piezas únicas con tu alias grabado. Cuenta lo
-          que juegues con la sesión abierta.
+        <Benefit icon={Trophy} title="Tus récords, en el top">
+          Con tu alias, las partidas de los Minijuegos que empieces con la sesión abierta entran en el top de cada juego. Sin
+          cuenta se juega igual.
         </Benefit>
       </section>
       <section className="border-b border-slate-800 px-4 py-5 md:px-8">
@@ -263,7 +264,7 @@ function ChooseAlias({ email }: { email: string | null }) {
               setError(null);
             }}
             problem={check.ok ? null : check.message}
-            hint="Es lo único tuyo que verá la gente (en el ranking). Puedes cambiarlo una vez por semana."
+            hint="Es lo único tuyo que verá la gente (en el top de los Minijuegos). Puedes cambiarlo una vez por semana."
           />
           <label className="mt-3 flex max-w-md cursor-pointer items-start gap-3 text-sm text-slate-200">
             <input type="checkbox" checked={adult} onChange={(event) => setAdult(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-orange-500" />
@@ -279,7 +280,7 @@ function ChooseAlias({ email }: { email: string | null }) {
             <p className="mt-4 flex max-w-md items-start gap-2 text-sm text-slate-300">
               <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden />
               <span>
-                Pasan a tu cuenta lo jugado en este dispositivo ({plural(transfer.results, "reto", "retos")}, con sus puntos y tu racha) y{" "}
+                Pasan a tu cuenta lo jugado en este dispositivo ({plural(transfer.results, "reto", "retos")}) y{" "}
                 {plural(transfer.favorites, "favorito", "favoritos")}.
               </span>
             </p>
@@ -314,21 +315,13 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("es
 
 function AccountReady({ state, back }: { state: Ready; back: string | null }) {
   const { account, email } = state;
-  const progress = useGamesProgress();
   const favorites = useFavorites();
-  const clock = useChallengeClock();
-
-  const mine = useMemo(() => {
-    if (!progress) return null;
-    const { points } = puntosOf(progress.results);
-    return {
-      points,
-      liga: ligaOf(points).liga,
-      streak: clock ? streakOf(playedDays(progress), clock.day).days : null,
-      played: progress.results.length,
-    };
-  }, [progress, clock]);
+  const passport = usePassport();
+  const prizes = useMyPrizes();
+  const seen = useMemo(() => (passport ? passport.entries.filter((e) => !e.removed).length : null), [passport]);
   const since = monthYear.format(new Date(account.createdAt));
+  // Desde el portal (en el móvil la cuenta no tiene pestaña) se vuelve a él
+  const backHref = back ?? PORTAL_PATH;
 
   return (
     <>
@@ -337,29 +330,33 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
         title={`@${account.alias}`}
         asWritten
         aside={
-          // Tu imagen (Tarea 8.22) con tu liga en la esquina, como en el ranking
-          <span className="relative shrink-0">
-            <UserAvatar avatar={account.avatar} alias={account.alias} className="size-14 ring-2 ring-white/15 md:size-16" />
-            {mine && <LigaArt id={mine.liga.id} size={32} className="absolute -bottom-1.5 -right-2 w-7 drop-shadow-[0_2px_3px_rgb(0_0_0/0.7)] md:w-8" />}
-          </span>
+          // Tu imagen (Tarea 8.22)
+          <UserAvatar avatar={account.avatar} alias={account.alias} className="size-14 ring-2 ring-white/15 md:size-16" />
         }
       />
 
       {/* Las líneas entre cifras son el fondo que asoma entre ellas (gap-px) */}
-      <section aria-label="Lo tuyo" className="grid grid-cols-2 gap-px border-b border-slate-800 bg-slate-800 md:grid-cols-4">
-        <Stat label="Puntos" value={mine ? formatPoints(mine.points) : null}>
-          {mine && <span style={{ color: mine.liga.color }}>{mine.liga.name}</span>}
-        </Stat>
-        <Stat label="Racha" value={mine?.streak != null ? plural(mine.streak, "día", "días") : null}>
-          <Flame aria-hidden className="inline size-3.5 text-orange-400" /> cualquier reto cuenta
-        </Stat>
-        <Stat label="Retos jugados" value={mine ? mine.played.toLocaleString("es-ES") : null}>
-          desde el primero
+      <section aria-label="Lo tuyo" className="grid grid-cols-3 gap-px border-b border-slate-800 bg-slate-800">
+        <Stat label="Vistos" value={seen === null ? null : seen.toLocaleString("es-ES")}>
+          en tu pasaporte
         </Stat>
         <Stat label="Favoritos" value={(favorites.teams.length + favorites.players.length).toLocaleString("es-ES")}>
           equipos y jugadores
         </Stat>
+        <Stat label="Premios" value={prizes === undefined ? null : (prizes?.pieces.length ?? 0).toLocaleString("es-ES")}>
+          piezas
+        </Stat>
       </section>
+
+      {/* Tarea 8B.1: el Pasaporte deja Juegos y vive aquí (también "Pasaporte ›" en la ficha de cada partido) */}
+      <Link href="/cuenta/pasaporte" className="group flex items-center gap-3 border-b border-slate-800 px-4 py-4 transition-colors hover:bg-slate-900 md:px-8">
+        <BookOpen aria-hidden className="size-6 shrink-0 text-orange-400" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-xl font-extrabold uppercase leading-tight text-white">Pasaporte</span>
+          <span className="block text-sm text-slate-400">Los partidos que has visto, tus notas, los 30 sellos y tus insignias</span>
+        </span>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-slate-500 transition-colors group-hover:text-orange-400" />
+      </Link>
 
       <AvatarSection alias={account.alias} avatar={account.avatar} />
 
@@ -367,14 +364,14 @@ function AccountReady({ state, back }: { state: Ready; back: string | null }) {
 
       <section className="border-b border-slate-800 px-4 py-4 md:px-8">
         <p className="max-w-2xl text-sm text-slate-300">
-          Tus resultados, tus puntos, tu racha, tus favoritos y tu pasaporte se guardan en tu cuenta y llegan a cualquier dispositivo en el que
-          entres con Google. El nivel de spoilers nunca: la app siempre se abre en «Todo oculto».
+          Tus favoritos, tu pasaporte y tus récords se guardan en tu cuenta y llegan a cualquier dispositivo en el que entres con
+          Google. El nivel de spoilers nunca: la app siempre se abre en «Todo oculto».
         </p>
         <Link
-          href={back ?? "/juegos"}
+          href={backHref}
           className="mt-3 inline-flex items-center gap-1 font-display text-base font-bold uppercase tracking-wide text-orange-400 hover:text-orange-300"
         >
-          {back && back !== "/juegos" ? "Volver" : "Ir a Juegos"}
+          {backHref === PORTAL_PATH ? "Ir a Minijuegos" : "Volver"}
           <ChevronRight aria-hidden className="size-4" />
         </Link>
       </section>

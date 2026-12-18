@@ -1,4 +1,4 @@
-import { Briefcase, Gamepad2, Home, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Briefcase, Home, Trophy, Users, type LucideIcon } from "lucide-react";
 import type { NavSection } from "@/lib/nav";
 
 export type NavItem = {
@@ -10,8 +10,9 @@ export type NavItem = {
 };
 
 /**
- * Barra de 5 pestañas (Tarea 8.1, aprobada el 25-nov). Liga = clasificación y equipos; Jugadores = explorador,
- * fichas y comparador. Qué ver se abre desde la línea del nivel en Inicio (y en la Sidebar, bajo las pestañas).
+ * Barra de 4 pestañas (Tarea 8B.1; antes, las 5 de la 8.1 con Juegos). Liga = clasificación y equipos; Jugadores =
+ * explorador, fichas y comparador. A la derecha, separado por una línea, el botón-portal de Minijuegos (`PortalButton`):
+ * no es una pestaña. Qué ver se abre desde la línea del nivel en Inicio (y en la Sidebar, bajo las pestañas).
  * Qué pestaña está activa en cada pantalla: `navSection` (`lib/nav.ts`, con tests).
  */
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -19,5 +20,4 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/standings", label: "Liga", icon: Trophy },
   { href: "/players", label: "Jugadores", icon: Users },
   { href: "/gm-simulator", label: "GM", sidebarLabel: "GM Virtual", icon: Briefcase },
-  { href: "/juegos", label: "Juegos", icon: Gamepad2 },
 ];

@@ -1,31 +1,29 @@
-// Tests de ¿Más o menos? (Tarea 8.2). Se lanzan con `npm test`.
+// Tests de ¿Más o menos? (Tarea 8.2; racha del modo libre, 8B.2). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CHALLENGES } from "./games.ts";
 import {
   ANSWER_MS,
-  answerRun,
+  answerStreak,
   buildPool,
-  buildQuestions,
   correctChoice,
-  currentQuestion,
-  DAILY_PLAN,
-  DAILY_QUESTIONS,
   formatSeconds,
   formatValue,
   GRACE_MS,
   hitsOf,
-  isRunState,
+  isFinished,
+  isStreakRun,
   levelOf,
-  newRun,
-  POINTS_PER_HIT,
+  newStreak,
   questionText,
+  resumeStreak,
   REVEAL_MS,
-  resumeRun,
   seededRng,
+  streakQuestion,
+  streakSlot,
+  viewStreak,
   type Category,
   type PoolRow,
-  type RunState,
+  type StreakRun,
   type TeamTag,
 } from "./mas-o-menos.ts";
 
@@ -104,35 +102,47 @@ describe("buildPool · solo la rotación y solo cifras exactas", () => {
   });
 });
 
-describe("buildQuestions · el reto del día", () => {
-  const questions = buildQuestions(POOL, DAILY_PLAN, seededRng(7));
+describe("streakQuestion · igual de difícil para todos", () => {
+  /** Una racha entera de preguntas, como las va haciendo el servidor. */
+  function questions(seed: number, n = 14) {
+    const rng = seededRng(seed);
+    const used = new Set<number>();
+    return Array.from({ length: n }, (_, i) => {
+      const q = streakQuestion(POOL, i, used, rng)!;
+      used.add(q.a.id);
+      used.add(q.b.id);
+      return q;
+    });
+  }
 
-  it("10 preguntas (Tarea 8.14) con la categoría y la dificultad del plan, igual para todos", () => {
-    assert.equal(questions.length, DAILY_QUESTIONS);
-    questions.forEach((q, i) => {
-      assert.equal(q.category, DAILY_PLAN[i].category);
-      assert.equal(q.level, DAILY_PLAN[i].level);
+  it("3 fáciles, 7 medias y después difíciles, con las categorías en el mismo orden", () => {
+    assert.deepEqual(
+      Array.from({ length: 12 }, (_, i) => streakSlot(i).level),
+      ["facil", "facil", "facil", "media", "media", "media", "media", "media", "media", "media", "dificil", "dificil"]
+    );
+    questions(7).forEach((q, i) => {
+      assert.equal(q.category, streakSlot(i).category);
+      assert.equal(q.level, streakSlot(i).level);
       assert.equal(levelOf(q.category, q.a.value, q.b.value), q.level);
     });
-    assert.deepEqual(DAILY_PLAN.map((s) => s.level), ["facil", "facil", "facil", "media", "media", "media", "media", "dificil", "dificil", "dificil"]);
+    assert.equal(streakSlot(0).category, streakSlot(10).category, "la rotación se repite cada diez");
   });
 
-  it("ningún jugador se repite en una partida", () => {
-    const ids = questions.flatMap((q) => [q.a.id, q.b.id]);
+  it("ningún jugador se repite en una partida mientras queden", () => {
+    const ids = questions(7).flatMap((q) => [q.a.id, q.b.id]);
     assert.equal(new Set(ids).size, ids.length);
   });
 
   it("preguntas distintas en cada partida; la misma semilla da las mismas", () => {
-    assert.deepEqual(buildQuestions(POOL, DAILY_PLAN, seededRng(7)), questions);
-    const other = buildQuestions(POOL, DAILY_PLAN, seededRng(8));
-    assert.notDeepEqual(other.map((q) => [q.a.id, q.b.id]), questions.map((q) => [q.a.id, q.b.id]));
+    assert.deepEqual(questions(7), questions(7));
+    assert.notDeepEqual(questions(8).map((q) => [q.a.id, q.b.id]), questions(7).map((q) => [q.a.id, q.b.id]));
   });
 
   it("«más» y «menos» salen parecido: contestar siempre lo mismo no sirve", () => {
     let mas = 0;
     let total = 0;
     for (let seed = 1; seed <= 40; seed++) {
-      for (const q of buildQuestions(POOL, DAILY_PLAN, seededRng(seed))) {
+      for (const q of questions(seed, 10)) {
         total++;
         if (correctChoice(q) === "mas") mas++;
       }
@@ -142,114 +152,109 @@ describe("buildQuestions · el reto del día", () => {
 
   it("si una categoría no da (sin salarios), otra con la misma dificultad", () => {
     const pool = buildPool(ROWS.map((r) => ({ ...r, salaryStatus: "pending" as const, salary: null })), TEAMS, "2026-27");
-    const list = buildQuestions(pool, DAILY_PLAN, seededRng(3));
-    assert.equal(list.length, DAILY_QUESTIONS);
-    assert.ok(list.every((q, i) => q.category !== "salario" && q.level === DAILY_PLAN[i].level));
+    const q = streakQuestion(pool, 0, new Set(), seededRng(3))!;
+    assert.notEqual(q.category, "salario");
+    assert.equal(q.level, "facil");
   });
 
-  it("sin jugadores suficientes, error (no preguntas injustas)", () => {
-    assert.throws(() => buildQuestions(buildPool(ROWS.slice(0, 3), TEAMS, "2026-27"), DAILY_PLAN, seededRng(1)));
+  it("sin jugadores suficientes, ninguna (nunca preguntas injustas)", () => {
+    assert.equal(streakQuestion(buildPool(ROWS.slice(0, 1), TEAMS, "2026-27"), 0, new Set(), seededRng(1)), null);
   });
 });
 
-describe("answerRun · todo lo decide el servidor", () => {
-  const T0 = Date.parse("2026-11-26T19:00:00Z");
-  const questions = buildQuestions(POOL, DAILY_PLAN, seededRng(11));
-  const start = newRun(questions, "2026-11-26", T0);
-  const right = (state: RunState) => correctChoice(state.questions[state.answers.length]);
-  const wrong = (state: RunState) => (right(state) === "mas" ? "menos" : "mas");
+describe("answerStreak · racha hasta el primer fallo, todo en el servidor", () => {
+  const T0 = Date.parse("2026-12-18T19:00:00Z");
+  const rng = seededRng(11);
+  const next = (run: StreakRun) => streakQuestion(POOL, run.answers.length + 1, new Set(run.used), rng);
+  const start = newStreak(streakQuestion(POOL, 0, new Set(), seededRng(5))!, "2026-12-18", T0);
+  const right = (run: StreakRun) => correctChoice(run.current!);
+  const wrong = (run: StreakRun) => (right(run) === "mas" ? "menos" : "mas");
 
   it("la pregunta que llega al cliente no lleva la cifra del segundo", () => {
-    const asked = currentQuestion(start)!;
+    const asked = viewStreak(start).question!;
     assert.equal(asked.index, 0);
-    assert.equal(asked.total, 10);
     assert.equal("value" in asked.b, false);
     assert.equal(typeof asked.a.value, "number");
+    assert.equal(JSON.stringify(viewStreak(start)).includes(String(start.current!.b.value)), start.current!.a.value === start.current!.b.value);
   });
 
-  it("acierto, fallo y el reloj de la siguiente empieza tras enseñar la cifra", () => {
-    const first = answerRun(start, 0, right(start), T0 + 2_000)!;
-    assert.equal(first.outcome.hit, true);
-    assert.equal(first.outcome.value, questions[0].b.value);
-    assert.equal(first.outcome.next?.index, 1);
+  it("acertar trae la siguiente, cuyo reloj empieza tras enseñar la cifra; fallar acaba la racha", () => {
+    const first = answerStreak(start, 0, right(start), T0 + 2_000, next(start))!;
+    assert.equal(first.outcome.last?.hit, true);
+    assert.equal(first.outcome.last?.value, start.current!.b.value);
+    assert.equal(first.outcome.question?.index, 1);
+    assert.equal(first.outcome.hits, 1);
     assert.equal(first.state.askedAt, T0 + 2_000 + REVEAL_MS);
-    const second = answerRun(first.state, 1, wrong(first.state), T0 + 6_000)!;
-    assert.equal(second.outcome.hit, false);
+    const second = answerStreak(first.state, 1, wrong(first.state), first.state.askedAt + 4_000, next(first.state))!;
+    assert.equal(second.outcome.last?.hit, false);
+    assert.equal(second.outcome.finished, true);
+    assert.equal(second.outcome.question, null);
     assert.equal(second.outcome.hits, 1);
+    assert.equal(second.outcome.ms, 2_000 + 4_000);
+    assert.equal(answerStreak(second.state, 2, "mas", T0 + 60_000, null), null, "acabada, no hay más preguntas");
   });
 
   it("fuera de tiempo es fallo aunque acierte; sin respuesta (null), fallo", () => {
-    const late = answerRun(start, 0, right(start), T0 + ANSWER_MS + GRACE_MS + 1)!;
-    assert.equal(late.outcome.late, true);
-    assert.equal(late.outcome.hit, false);
+    const late = answerStreak(start, 0, right(start), T0 + ANSWER_MS + GRACE_MS + 1, next(start))!;
+    assert.equal(late.outcome.last?.late, true);
+    assert.equal(late.outcome.finished, true);
     assert.equal(late.state.answers[0].ms, ANSWER_MS);
-    const onTime = answerRun(start, 0, right(start), T0 + ANSWER_MS + GRACE_MS)!;
-    assert.equal(onTime.outcome.hit, true);
-    assert.equal(answerRun(start, 0, null, T0 + ANSWER_MS)!.outcome.hit, false);
+    assert.equal(answerStreak(start, 0, right(start), T0 + ANSWER_MS + GRACE_MS, next(start))!.outcome.finished, false);
+    assert.equal(answerStreak(start, 0, null, T0 + ANSWER_MS, next(start))!.outcome.finished, true);
   });
 
   it("una pregunta ya contestada no se puede repetir ni cambiar", () => {
-    const first = answerRun(start, 0, wrong(start), T0 + 1_000)!;
-    const retry = answerRun(first.state, 0, right(start), T0 + 1_500)!;
+    const first = answerStreak(start, 0, wrong(start), T0 + 1_000, next(start))!;
+    const retry = answerStreak(first.state, 0, right(start), T0 + 1_500, next(start))!;
     assert.equal(retry.changed, false);
     assert.equal(retry.state, first.state);
-    assert.equal(retry.outcome.hit, false);
-    assert.equal(retry.outcome.choice, wrong(start));
+    assert.equal(retry.outcome.last?.hit, false);
+    assert.equal(retry.outcome.last?.choice, wrong(start));
   });
 
   it("no se puede saltar a una pregunta que no ha llegado", () => {
-    assert.equal(answerRun(start, 1, "mas", T0 + 1_000), null);
-    assert.equal(answerRun(start, -1, "mas", T0 + 1_000), null);
-    assert.equal(answerRun(start, 0.5, "mas", T0 + 1_000), null);
+    assert.equal(answerStreak(start, 1, "mas", T0 + 1_000, null), null);
+    assert.equal(answerStreak(start, -1, "mas", T0 + 1_000, null), null);
+    assert.equal(answerStreak(start, 0.5, "mas", T0 + 1_000, null), null);
   });
 
-  it("al acabar: 1 punto por acierto (10 como mucho), tiempo total y emojis en una fila de diez", () => {
-    let state = start;
-    let now = T0;
-    let outcome;
-    for (let i = 0; i < DAILY_QUESTIONS; i++) {
-      now = state.askedAt + 3_000;
-      ({ state, outcome } = answerRun(state, i, i === 4 ? wrong(state) : right(state), now)!);
-    }
-    assert.equal(outcome!.next, null);
-    assert.deepEqual(outcome!.summary, { points: 9, hits: 9, total: 10, ms: 30_000, rows: ["ooooxooooo"] });
-    assert.equal(answerRun(state, 10, "mas", now + 1_000), null);
-    assert.equal(currentQuestion(state), null);
+  it("sin pregunta siguiente (no quedan jugadores) acaba con el acierto contado", () => {
+    const done = answerStreak(start, 0, right(start), T0 + 1_000, null)!;
+    assert.equal(done.outcome.finished, true);
+    assert.equal(done.outcome.hits, 1);
   });
 
-  it("seguir una partida cortada (Tarea 8.6): la pregunta que estaba en pantalla es fallo y la siguiente, con su reloj entero", () => {
-    const first = answerRun(start, 0, right(start), T0 + 2_000)!.state;
-    // Se corta con la segunda en pantalla y vuelve a los 5 minutos
-    const back = T0 + 5 * 60_000;
-    const resumed = resumeRun(first, back);
+  it("racha larga: dificultad de la tabla y sin repetir jugadores", () => {
+    let run = start;
+    for (let i = 0; i < 12; i++) run = answerStreak(run, i, right(run), run.askedAt + 1_000, next(run))!.state;
+    assert.equal(hitsOf(run), 12);
+    assert.equal(run.current?.level, "dificil");
+    assert.equal(new Set(run.used).size, run.used.length);
+  });
+
+  it("seguir una partida cortada: la pregunta que estaba en pantalla es fallo y acaba la racha", () => {
+    const first = answerStreak(start, 0, right(start), T0 + 2_000, next(start))!.state;
+    const back = first.askedAt + 5 * 60_000;
+    const resumed = resumeStreak(first, back);
     assert.equal(resumed.changed, true);
-    assert.equal(resumed.state.answers.length, 2);
-    assert.equal(resumed.state.answers[1].hit, false);
-    assert.equal(resumed.state.askedAt, back);
+    assert.equal(isFinished(resumed.state), true);
     assert.equal(hitsOf(resumed.state), 1);
-    assert.equal(currentQuestion(resumed.state)?.index, 2);
     // Aunque vuelva al momento: verla, salir y volver nunca da otra oportunidad
-    assert.equal(resumeRun(first, first.askedAt + 1).state.answers.length, 2);
+    assert.equal(isFinished(resumeStreak(first, first.askedAt + 1).state), true);
     // En la pausa entre preguntas (aún no se veía), nada cambia; acabada, tampoco
-    assert.equal(resumeRun(first, first.askedAt - 100).changed, false);
-    let done = start;
-    for (let i = 0; i < DAILY_QUESTIONS; i++) done = answerRun(done, i, right(done), done.askedAt + 1_000)!.state;
-    assert.equal(resumeRun(done, done.askedAt + 60_000).changed, false);
-  });
-
-  it("el tope del reto coincide con el de /juegos", () => {
-    assert.equal(DAILY_QUESTIONS * POINTS_PER_HIT, CHALLENGES.find((c) => c.id === "mas-o-menos")!.maxPoints);
+    assert.equal(resumeStreak(first, first.askedAt - 100).changed, false);
+    assert.equal(resumeStreak(resumed.state, back + 60_000).changed, false);
   });
 });
 
-describe("isRunState", () => {
+describe("isStreakRun", () => {
   it("acepta una partida y rechaza lo que no lo es", () => {
-    const state = newRun(buildQuestions(POOL, DAILY_PLAN, seededRng(2)), "2026-11-26", 0);
-    assert.equal(isRunState(JSON.parse(JSON.stringify(state))), true);
-    assert.equal(isRunState(null), false);
-    assert.equal(isRunState({ ...state, v: 2 }), false);
-    assert.equal(isRunState({ ...state, questions: [] }), false);
-    assert.equal(isRunState({ ...state, questions: [{ ...state.questions[0], category: "triples" }] }), false);
+    const run = newStreak(streakQuestion(POOL, 0, new Set(), seededRng(2))!, "2026-12-18", 0);
+    assert.equal(isStreakRun(JSON.parse(JSON.stringify(run))), true);
+    assert.equal(isStreakRun(null), false);
+    assert.equal(isStreakRun({ ...run, v: 1 }), false);
+    assert.equal(isStreakRun({ ...run, current: { ...run.current, category: "triples" } }), false);
+    assert.equal(isStreakRun({ ...run, used: ["x"] }), false);
   });
 });
 

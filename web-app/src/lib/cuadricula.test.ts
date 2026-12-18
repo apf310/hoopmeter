@@ -1,42 +1,41 @@
-// Tests del 3×3 (Tarea 8.10). Se lanzan con `npm test`.
+// Tests del 3×3 (Tarea 8.10; tablero al azar del modo libre, 8B.2). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { seededRng } from "./adivina.ts";
 import {
   ACHIEVEMENTS,
-  buildPuzzle,
+  buildBoard,
   canFill,
+  cellAnswersFor,
+  cellHeaders,
   cellIndex,
   cellQuestion,
   CELLS,
   FRANCHISES,
-  guessRun,
-  HIT_POINTS,
-  isCuadriculaRun,
-  isDayPuzzle,
+  gridScore,
+  guessGrid,
+  isGridRun,
   isKnown,
   JEWEL_SHARE,
-  MAX_JEWELS,
-  MAX_POINTS,
   MIN_ANSWERS,
   MIN_KNOWN,
-  newRun,
+  newGridRun,
+  PAIR_PATTERN,
+  pairKey,
+  playerList,
   PRIOR_WEIGHT,
-  publicPuzzle,
-  runScore,
   shareOf,
-  shareRows,
   shareText,
-  viewRun,
+  topAnswers,
+  viewGrid,
   withCurrentTeams,
   yearsText,
-  type CellCounts,
-  type DayPuzzle,
+  type Board,
   type Facts,
   type GridPlayer,
+  type GridRun,
   type Header,
 } from "./cuadricula.ts";
-import { CHALLENGES } from "./games.ts";
 
 const DAY = "2026-12-02";
 const LAL = 1610612747;
@@ -99,32 +98,39 @@ function fits(header: Header, p: GridPlayer): boolean {
   return ACHIEVEMENTS.find((a) => a.id === header.id)!.test(p.facts);
 }
 
-function puzzle(day = DAY, seed = 7): DayPuzzle {
-  const p = buildPuzzle(LEAGUE, day, seededRng(seed));
-  assert.ok(p, "hay tablero");
-  return p;
+function board(seed = 7): Board {
+  const b = buildBoard(LEAGUE, seededRng(seed));
+  assert.ok(b, "hay tablero");
+  return b;
 }
 
 /** Un jugador que vale en la casilla y aún no se ha puesto. */
-const answerFor = (p: DayPuzzle, cell: number, used: ReadonlySet<number> = new Set()) => p.cells[cell].ids.find((id) => !used.has(id))!;
+const answerFor = (b: Board, cell: number, used: ReadonlySet<number> = new Set()) => b.cells[cell].ids.find((id) => !used.has(id))!;
 
 /** Uno que existe pero no vale en la casilla. */
-const wrongFor = (p: DayPuzzle, cell: number) => LEAGUE.find((x) => !p.cells[cell].ids.includes(x.id))!.id;
+const wrongFor = (b: Board, cell: number) => LEAGUE.find((x) => !b.cells[cell].ids.includes(x.id))!.id;
 
-function play(p: DayPuzzle, moves: [cell: number, player: number][], counts?: CellCounts) {
-  let run = newRun(p);
+/** Lo puesto para cada pareja (pareja → jugador → veces). */
+type Counts = Map<string, Map<number, number>>;
+
+function guess(run: GridRun, index: number, cell: number, player: number, counts?: Counts) {
+  const [row, col] = cellHeaders(run, cell);
+  return guessGrid(run, index, cell, BY_ID.get(player) ?? null, () => cellAnswersFor(LEAGUE, row, col), counts?.get(pairKey(row, col)));
+}
+
+function play(b: Board, moves: [cell: number, player: number][], counts?: Counts): GridRun {
+  let run = newGridRun(DAY, b);
   for (const [cell, player] of moves) {
-    const r = guessRun(run, p, run.answers.length, cell, player, counts);
+    const r = guess(run, run.answers.length, cell, player, counts);
     assert.ok(!("error" in r), `jugada ${cell}:${player}`);
     run = r.state;
   }
   return run;
 }
 
-describe("3×3 · tablero del día", () => {
+describe("3×3 · tablero", () => {
   it("arriba tres franquicias; cada casilla con sus respuestas, todas correctas y de jugadores que existen", () => {
-    const p = puzzle();
-    assert.ok(isDayPuzzle(p));
+    const p = board();
     assert.equal(p.cols.length, 3);
     assert.ok(p.cols.every((h) => h.kind === "team"));
     const headers = [...p.rows, ...p.cols].map((h) => `${h.kind}:${h.id}`);
@@ -140,30 +146,47 @@ describe("3×3 · tablero del día", () => {
       }
     }
     assert.ok(canFill(p.cells.map((c) => c.ids)));
-    assert.equal(p.players.length, LEAGUE.length);
   });
 
-  it("el mismo día y la misma semilla dan el mismo tablero; otra semilla, otro", () => {
-    assert.deepEqual(puzzle(DAY, 7), puzzle(DAY, 7));
-    assert.notDeepEqual(puzzle(DAY, 7).rows, puzzle(DAY, 8).rows);
+  it("la misma semilla da el mismo tablero; otra semilla, otro", () => {
+    assert.deepEqual(board(7), board(7));
+    assert.notDeepEqual(board(7).rows, board(8).rows);
+  });
+
+  it("las respuestas de una casilla se pueden rehacer al responder: las mismas que al hacer el tablero", () => {
+    const p = board();
+    const run = newGridRun(DAY, p);
+    for (let cell = 0; cell < CELLS; cell++) {
+      const [row, col] = cellHeaders(run, cell);
+      assert.deepEqual(cellAnswersFor(LEAGUE, row, col), p.cells[cell]);
+    }
+    assert.deepEqual(run.sizes, p.cells.map((c) => c.ids.length));
+  });
+
+  it("la rareza se cuenta por pareja de criterios, sin orden", () => {
+    const lal: Header = { kind: "team", id: LAL, abbr: "LAL", name: "Lakers", also: null };
+    const bos: Header = { kind: "team", id: BOS, abbr: "BOS", name: "Celtics", also: null };
+    const mvp: Header = { kind: "logro", id: "mvp", label: "MVP", hint: "" };
+    assert.equal(pairKey(lal, bos), pairKey(bos, lal));
+    assert.equal(pairKey(mvp, lal), `l:mvp|t:${LAL}`);
+    for (const a of ACHIEVEMENTS) assert.match(pairKey({ kind: "logro", id: a.id, label: "", hint: "" }, lal), PAIR_PATTERN);
   });
 
   it("los más conocidos se esperan más (su rareza sale más baja)", () => {
-    const p = puzzle();
+    const p = board();
     for (const cell of p.cells) {
       for (let i = 1; i < cell.prior.length; i++) assert.ok(cell.prior[i - 1] >= cell.prior[i]);
     }
   });
 
-  it("al cliente le llega el tablero y cuántas respuestas tiene cada casilla, nunca cuáles", () => {
-    const p = puzzle();
-    const pub = publicPuzzle(p);
-    assert.deepEqual(Object.keys(pub).sort(), ["cols", "day", "players", "rows", "sizes"]);
-    assert.deepEqual(pub.sizes, p.cells.map((c) => c.ids.length));
+  it("al buscador le llegan todos por orden alfabético, solo nombre y años", () => {
+    const list = playerList(LEAGUE);
+    assert.equal(list.length, LEAGUE.length);
+    assert.equal(list[0].length, 4);
   });
 
   it("sin datos no hay tablero", () => {
-    assert.equal(buildPuzzle([], DAY, seededRng(1)), null);
+    assert.equal(buildBoard([], seededRng(1)), null);
   });
 
   it("canFill: 9 casillas con jugadores distintos", () => {
@@ -229,51 +252,49 @@ describe("3×3 · rareza", () => {
 });
 
 describe("3×3 · partida", () => {
-  it("10 puntos como mucho (Tarea 8.14), como cada reto de las ligas", () => {
-    assert.equal(MAX_POINTS, 10);
-    assert.equal(CHALLENGES.find((c) => c.id === "3x3")?.maxPoints, MAX_POINTS);
-  });
-
-  it("9 intentos, uno por casilla: acertar da 1 punto y fallar gasta la casilla", () => {
-    const p = puzzle();
-    let run = newRun(p);
-    const hit = guessRun(run, p, 0, 0, answerFor(p, 0));
+  it("9 intentos, uno por casilla: acertar cuenta y fallar gasta la casilla", () => {
+    const p = board();
+    let run = newGridRun(DAY, p);
+    const hit = guess(run, 0, 0, answerFor(p, 0));
     assert.ok(!("error" in hit) && hit.changed);
     run = hit.state;
     assert.equal(run.answers[0].s !== null, true);
-    const miss = guessRun(run, p, 1, 4, wrongFor(p, 4));
+    const miss = guess(run, 1, 4, wrongFor(p, 4));
     assert.ok(!("error" in miss));
     run = miss.state;
     assert.equal(run.answers[1].s, null);
-    assert.equal(runScore(run).hits, 1);
-    assert.deepEqual(guessRun(run, p, 2, 4, answerFor(p, 4)), { error: "cell-done" }, "la casilla fallada ya no se juega");
-    assert.deepEqual(guessRun(run, p, 2, 1, run.answers[0].p), { error: "repeated" }, "un jugador, una casilla");
-    assert.deepEqual(guessRun(run, p, 2, 1, 999_999), { error: "unknown-player" });
-    assert.deepEqual(guessRun(run, p, 2, 9, answerFor(p, 1)), { error: "bad-cell" });
-    assert.deepEqual(guessRun(run, p, 5, 1, answerFor(p, 1)), { error: "out-of-order" });
-    const again = guessRun(run, p, 0, 7, answerFor(p, 7));
-    assert.ok(!("error" in again) && !again.changed, "reenviar un intento devuelve lo que contó");
+    assert.equal(gridScore(run).hits, 1);
+    assert.deepEqual(guess(run, 2, 4, answerFor(p, 4)), { error: "cell-done" }, "la casilla fallada ya no se juega");
+    assert.deepEqual(guess(run, 2, 1, run.answers[0].p), { error: "repeated" }, "un jugador, una casilla");
+    assert.deepEqual(guess(run, 2, 1, 999_999), { error: "unknown-player" });
+    assert.deepEqual(guess(run, 2, 9, answerFor(p, 1)), { error: "bad-cell" });
+    assert.deepEqual(guess(run, 5, 1, answerFor(p, 1)), { error: "out-of-order" });
+    const again = guess(run, 0, 7, answerFor(p, 7));
+    assert.ok(!("error" in again) && !again.changed, "reenviar un intento no cambia nada");
     assert.equal(again.state, run);
   });
 
-  it("acaba con las 9 casillas; puntos = 1 por acierto y 1 más por las 9 (las joyas ya no puntúan)", () => {
-    const p = puzzle();
+  it("acaba con las 9 casillas; cuentan los aciertos y, a igualdad, la menor rareza media", () => {
+    const p = board();
     const used = new Set<number>();
     const moves: [number, number][] = [];
     for (let cell = 0; cell < CELLS; cell++) {
-      // Siempre el más conocido que quede: nunca joya
+      // Siempre el más conocido que quede: lo más puesto
       const id = answerFor(p, cell, used);
       used.add(id);
       moves.push([cell, id]);
     }
-    // Muchas partidas con otros: los elegidos son raros (joyas)
-    const crowded: CellCounts = new Map(p.cells.map((c, cell) => [cell, new Map([[c.ids.at(-1)!, 0], [c.ids[0], 10_000]])]));
-    const plain = play(p, moves);
-    const s = runScore(plain);
-    assert.equal(s.finished, true);
-    assert.equal(s.hits, 9);
-    assert.equal(s.points, 9 * HIT_POINTS + 1);
-    // Respuestas que nadie pone: todas joyas, y los mismos puntos
+    const plain = gridScore(play(p, moves));
+    assert.equal(plain.finished, true);
+    assert.equal(plain.hits, 9);
+    // Respuestas que nadie pone, con mucha gente poniendo la más conocida: todas joyas y menos rareza
+    const run = newGridRun(DAY, p);
+    const crowded: Counts = new Map(
+      p.cells.map((c, cell) => {
+        const [row, col] = cellHeaders(run, cell);
+        return [pairKey(row, col), new Map([[c.ids[0], 10_000]])];
+      })
+    );
     const rareMoves: [number, number][] = [];
     const rareUsed = new Set<number>();
     for (let cell = 0; cell < CELLS; cell++) {
@@ -281,42 +302,61 @@ describe("3×3 · partida", () => {
       rareUsed.add(id);
       rareMoves.push([cell, id]);
     }
-    const rare = play(p, rareMoves, crowded);
-    assert.ok(rare.answers.filter((a) => a.s !== null && a.s < JEWEL_SHARE).length > MAX_JEWELS);
-    assert.equal(runScore(rare).points, MAX_POINTS);
-    const view = viewRun(rare, p, crowded);
-    assert.equal(view.finished, true);
-    assert.equal(view.summary?.points, MAX_POINTS);
-    assert.ok(view.top && view.top.every((t) => t.length > 0 && t.length <= 3));
-    assert.deepEqual(guessRun(rare, p, 9, 0, 1), { error: "out-of-order" }, "acabada no se juega más");
+    const rareRun = play(p, rareMoves, crowded);
+    const rare = gridScore(rareRun);
+    assert.equal(rare.hits, 9);
+    assert.ok(rare.jewels > 2);
+    assert.ok(rare.rarity !== null && plain.rarity !== null && rare.rarity < plain.rarity, "menos rareza media = mejor");
+    assert.ok(rareRun.answers.every((a) => a.s !== null && a.s < JEWEL_SHARE));
+    assert.deepEqual(guess(rareRun, 9, 0, 1), { error: "out-of-order" }, "acabada no se juega más");
   });
 
-  it("la rareza se congela al responder: lo que pongan después los demás no cambia los puntos", () => {
-    const p = puzzle();
+  it("rareza media en % con un decimal; sin aciertos, null", () => {
+    assert.deepEqual(gridScore({ answers: [{ c: 0, p: 1, s: 0.1 }, { c: 1, p: 2, s: 0.0255 }, { c: 2, p: 3, s: null }] }), {
+      hits: 2,
+      rarity: 6.3,
+      jewels: 1,
+      finished: false,
+    });
+    assert.equal(gridScore({ answers: [{ c: 0, p: 1, s: null }] }).rarity, null);
+  });
+
+  it("la rareza se congela al responder: lo que pongan después los demás no la cambia", () => {
+    const p = board();
     const id = p.cells[0].ids.at(-1)!;
     const run = play(p, [[0, id]]);
     const frozen = run.answers[0].s;
-    const later: CellCounts = new Map([[0, new Map([[id, 50_000]])]]);
-    assert.equal(viewRun(run, p, later).cells[0]?.share, frozen);
+    assert.equal(viewGrid(run, BY_ID).cells[0]?.share, frozen);
   });
 
-  it("no se ve nada de la solución hasta acabar", () => {
-    const p = puzzle();
-    const view = viewRun(play(p, [[0, answerFor(p, 0)]]), p);
-    assert.equal(view.top, null);
-    assert.equal(view.summary, null);
+  it("no se ve nada de la solución hasta acabar; al acabar, las más puestas de cada casilla", () => {
+    const p = board();
+    const run = play(p, [[0, answerFor(p, 0)]]);
+    const top = p.cells.map((c) => topAnswers(c, undefined, new Map(LEAGUE.map((x) => [x.id, x.name]))));
+    assert.equal(viewGrid(run, BY_ID, top).top, null);
+    assert.ok(top.every((t) => t.length > 0 && t.length <= 3));
+    const used = new Set<number>();
+    const full = play(
+      p,
+      Array.from({ length: CELLS }, (_, cell): [number, number] => {
+        const id = answerFor(p, cell, used);
+        used.add(id);
+        return [cell, id];
+      })
+    );
+    const view = viewGrid(full, BY_ID, top);
+    assert.equal(view.finished, true);
+    assert.equal(view.score, 9);
+    assert.deepEqual(view.top, top);
   });
 
-  it("para compartir, tres filas de aciertos y fallos sin nombres", () => {
-    const p = puzzle();
-    const run = play(p, [[0, answerFor(p, 0)], [4, wrongFor(p, 4)]]);
-    assert.deepEqual(shareRows(run), ["oxx", "xxx", "xxx"]);
-  });
-
-  it("isCuadriculaRun no se fía de lo que vuelve de la base de datos", () => {
-    assert.ok(isCuadriculaRun({ v: 1, day: DAY, answers: [{ c: 0, p: 1, s: 0.2 }] }));
-    assert.ok(!isCuadriculaRun({ v: 1, day: DAY, answers: [{ c: 9, p: 1, s: 0.2 }] }));
-    assert.ok(!isCuadriculaRun({ v: 1, day: DAY, answers: [{ c: 0, p: 1, s: 2 }] }));
-    assert.ok(!isCuadriculaRun(null));
+  it("isGridRun no se fía de lo que vuelve de la base de datos", () => {
+    const run = play(board(), [[0, answerFor(board(), 0)]]);
+    assert.ok(isGridRun(JSON.parse(JSON.stringify(run))));
+    assert.ok(!isGridRun({ ...run, answers: [{ c: 9, p: 1, s: 0.2 }] }));
+    assert.ok(!isGridRun({ ...run, answers: [{ c: 0, p: 1, s: 2 }] }));
+    assert.ok(!isGridRun({ ...run, rows: run.rows.slice(1) }));
+    assert.ok(!isGridRun({ ...run, v: 1 }));
+    assert.ok(!isGridRun(null));
   });
 });

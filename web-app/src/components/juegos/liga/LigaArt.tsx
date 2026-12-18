@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { LigaId } from "@/lib/reto";
+import type { LigaId } from "@/lib/ligas";
 import { cn } from "@/lib/utils";
 
 /**

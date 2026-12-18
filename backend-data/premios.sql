@@ -17,6 +17,11 @@
 --   Fundador   lanzamiento las 500 primeras cuentas, numeradas por orden de alta
 --   Constancia racha      30 y 100 días seguidos, una vez por temporada cada una (la da la web: `keepStreakPrizes`)
 --
+-- Tarea 8B.1 (17-dic-2026): Juegos sale de la app y pasa al portal de Minijuegos, en modo libre y sin el Reto diario:
+-- **la Espiral, la cancha y la Constancia ya no se reparten** (la web ya no llama a `prize_grant_cancha`,
+-- `reto_seasons_save` ni `prize_grant_streak`, que se quedan por si vuelven). Solo sigue Fundador (va con las cuentas).
+-- Lo ganado se queda y se sigue viendo en la cuenta. No se borra ninguna tabla.
+--
 -- Reglas (las mismas que `lib/prizes.ts`):
 --   - Las ligas puntúan como su tabla (`private.league_points`, Tarea 8.14: los 2 retos de cada día, de 0 a 10) y con
 --     sus mismos empates; el general, con los puntos del Reto de cada temporada (`reto_seasons`, los guarda la web con
@@ -297,13 +302,13 @@ begin
     --       if v_n > 0 then v_given := v_given || jsonb_build_object('parque ' || v_week, v_n); end if;
     --   end loop;
 
-    -- La temporada va del 1 de octubre al 30 de septiembre (la del Reto): la última que ha acabado del todo. El podio del
-    -- general (Tarea 8.18: ya no el campeón de cada liga con amigos, `array[]`)
-    v_season := extract(year from v_closed + 1)::integer - case when extract(month from v_closed + 1) >= 10 then 1 else 2 end;
-    if v_season >= 2026 and make_date(v_season + 1, 9, 30) <= v_closed then
-        v_n := private.prize_award_period('espiral', v_season::text, make_date(v_season, 10, 1), make_date(v_season + 1, 9, 30), 3, v_season, array[]::text[]);
-        if v_n > 0 then v_given := v_given || jsonb_build_object('espiral ' || v_season, v_n); end if;
-    end if;
+    -- Tarea 8B.1: la Espiral (el podio de la temporada del Reto) ya no se reparte: el Reto salió de la app. Para volver a
+    -- darla (la temporada va del 1 de octubre al 30 de septiembre; el podio del general, sin las ligas con amigos):
+    --   v_season := extract(year from v_closed + 1)::integer - case when extract(month from v_closed + 1) >= 10 then 1 else 2 end;
+    --   if v_season >= 2026 and make_date(v_season + 1, 9, 30) <= v_closed then
+    --       v_n := private.prize_award_period('espiral', v_season::text, make_date(v_season, 10, 1), make_date(v_season + 1, 9, 30), 3, v_season, array[]::text[]);
+    --       if v_n > 0 then v_given := v_given || jsonb_build_object('espiral ' || v_season, v_n); end if;
+    --   end if;
 
     v_n := private.prize_award_founders(p_now);
     if v_n > 0 then v_given := v_given || jsonb_build_object('fundador', v_n); end if;

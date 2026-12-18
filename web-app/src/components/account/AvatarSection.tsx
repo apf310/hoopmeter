@@ -14,7 +14,7 @@ const BUTTON =
 type Notice = { tone: "ok" | "error"; text: string } | null;
 
 /**
- * Tu imagen de perfil (Tarea 8.22): la que sale junto a tu alias en el ranking general y en tu perfil. Una foto tuya
+ * Tu imagen de perfil (Tarea 8.22): la que sale junto a tu alias en el top de los minijuegos y en tu perfil. Una foto tuya
  * (recortada aquí a 192 px y revisada por Gemini antes de publicarla), uno de los avatares de dibujo o la inicial de tu
  * alias. Elegir un dibujo o la inicial borra la foto.
  */
@@ -47,7 +47,7 @@ export function AvatarSection({ alias, avatar }: { alias: string; avatar: string
     setBusy(null);
     if (failure) return setNotice({ tone: "error", text: failure.error });
     setPreview(null);
-    setNotice({ tone: "ok", text: "Foto publicada: ya sale en el ranking." });
+    setNotice({ tone: "ok", text: "Foto publicada: ya sale en el top de los minijuegos." });
   }
 
   async function choose(next: string | null) {
@@ -73,7 +73,7 @@ export function AvatarSection({ alias, avatar }: { alias: string; avatar: string
           <UserAvatar avatar={avatar} alias={alias} className="size-20 ring-2 ring-white/15 md:size-24" />
         )}
         <div className="min-w-0">
-          <p className="text-sm text-slate-300">{preview ? "Así se verá. ¿La publicamos?" : "Sale junto a tu alias en el ranking y en tu perfil."}</p>
+          <p className="text-sm text-slate-300">{preview ? "Así se verá. ¿La publicamos?" : "Sale junto a tu alias en el top de los minijuegos y en tu perfil."}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {preview ? (
               <>

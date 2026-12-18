@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { isPortalPath } from "./nav";
 
 // Puente con la app nativa (Capacitor). Los plugins se importan bajo demanda para que la web
 // normal no los descargue.
@@ -79,7 +80,8 @@ export function onNativeAuthRedirect(prefix: string, listener: (url: string) => 
  * Botón atrás de Android. Capacitor, sin este aviso, solo retrocede en el historial: en la
  * portada no hacía nada. Ahora cierra el diálogo abierto (Base UI se cierra con Escape), vuelve
  * a la página anterior o, en la primera, pasa la app a segundo plano como cualquier app de
- * Android (la regla de los 15 minutos de SpoilerContext sigue valiendo).
+ * Android (la regla de los 15 minutos de SpoilerContext sigue valiendo). Si la primera es del portal
+ * de Minijuegos (Tarea 8B.1: abierto desde un enlace), vuelve a la app en vez de salir.
  */
 export function onNativeBackButton(): () => void {
   if (!isNativeApp()) return () => {};
@@ -95,6 +97,8 @@ export function onNativeBackButton(): () => void {
           );
         } else if (canGoBack) {
           window.history.back();
+        } else if (isPortalPath(window.location.pathname)) {
+          window.location.replace("/");
         } else {
           void App.minimizeApp();
         }

@@ -1,21 +1,22 @@
-// 3×3 (Tarea 8.10): cuadrícula diaria de franquicias y logros. Puro y sin dependencias (tests con `node --test`).
+// 3×3 (Tarea 8.10; tablero al azar del modo libre desde la 8B.2): cuadrícula de franquicias y logros. Puro y sin
+// dependencias (tests con `node --test`).
 //
-// Igual para todos: un tablero al día (cambia a las 7:00 de España). Arriba, tres franquicias; a la izquierda, tres
-// franquicias o logros (MVP, campeón, n.º 1 del draft, temporada de 25+ puntos…). En cada casilla vale cualquier jugador
-// de la historia de la NBA que cumpla las dos cosas, en cualquier momento de su carrera (no hace falta que fuera con ese
-// equipo). 9 intentos, uno por casilla: fallar la gasta. Un jugador vale para una sola casilla.
+// Cada partida, un tablero al azar (de dificultad parecida: el mediano de `CANDIDATES` válidos). Arriba, tres
+// franquicias; a la izquierda, tres franquicias o logros (MVP, campeón, n.º 1 del draft, temporada de 25+ puntos…). En
+// cada casilla vale cualquier jugador de la historia de la NBA que cumpla las dos cosas, en cualquier momento de su
+// carrera (no hace falta que fuera con ese equipo). 9 intentos, uno por casilla: fallar la gasta. Un jugador vale para
+// una sola casilla. Cuentan las casillas acertadas y, a igualdad, la menor rareza media.
 //
-// Rareza: qué parte de la gente ha puesto a ese jugador en esa casilla. Mientras juegan pocos se estima con lo conocido
-// que es cada uno (`fame`), así que quien juega a las 7:00 no sale perdiendo. Una "joya" es un acierto que pone menos
-// del 5 % de la gente. La rareza de cada respuesta se congela al darla. Desde la Tarea 8.17, uno de los juegos del Reto:
-// los puntos son los suyos (`gridPoints` en `reto.ts`; las joyas no puntúan) y la partida, la de `reto-server.ts`.
+// Rareza: qué parte de la gente ha puesto a ese jugador para esa **pareja de criterios** (`pairKey`: Lakers y Celtics es
+// la misma pregunta en cualquier tablero). Mientras la han jugado pocos se estima con lo conocido que es cada uno
+// (`fame`). Una "joya" es un acierto que pone menos del 5 % de la gente. La rareza de cada respuesta se congela al darla.
 //
 // Datos: los ~5.200 jugadores de la historia (`cuadricula_players`, `backend-data/extractors/fetch_cuadricula.py`) con sus
-// franquicias, premios, mejor temporada y totales; la "foto del día" los congela (`cuadricula-store.ts`). Nada depende del
-// último partido: igual en los tres niveles de spoilers.
+// franquicias, premios, mejor temporada y totales (`cuadricula-store.ts`). Nada depende del último partido: igual en los
+// tres niveles de spoilers.
 import type { Rng } from "./adivina.ts";
 
-/** El color del 3×3 en Juegos (los demás retos ya tienen el suyo). */
+/** El color del 3×3 (acentos de su página). */
 export const CUADRICULA_COLOR = "#f472b6";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -170,7 +171,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
 const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 
 // ---------------------------------------------------------------------------------------------------------
-// Tablero del día
+// Tablero
 
 export type Header =
   | { kind: "team"; id: number; abbr: string; name: string; also: string | null }
@@ -182,26 +183,20 @@ export type CellAnswers = { ids: number[]; prior: number[] };
 export const SIZE = 3;
 export const CELLS = SIZE * SIZE;
 
-export type DayPuzzle = {
-  v: 1;
-  day: string;
-  /** No hay jugador del día: 0 (lo pide `game-days.ts`). */
-  target: 0;
-  rows: Header[];
-  cols: Header[];
-  /** Casilla `fila * 3 + columna`. */
-  cells: CellAnswers[];
-  /** Todos los que se pueden decir, por orden alfabético. */
-  players: PlayerTuple[];
-};
+/** Un tablero: casilla `fila * 3 + columna`. */
+export type Board = { rows: Header[]; cols: Header[]; cells: CellAnswers[] };
 
-/** Lo que ve el cliente: el tablero, cuántas respuestas tiene cada casilla y a quién se puede decir. */
-export type PublicPuzzle = { day: string; rows: Header[]; cols: Header[]; sizes: number[]; players: PlayerTuple[] };
+/** Cada cabecera, como se cuenta la rareza: "t:1610612747" o "l:mvp". */
+export const headerKey = (h: Header): string => (h.kind === "team" ? `t:${h.id}` : `l:${h.id}`);
+/** La pareja de criterios de una casilla, sin orden (Lakers-Celtics = Celtics-Lakers). */
+export const pairKey = (a: Header, b: Header): string => [headerKey(a), headerKey(b)].sort().join("|");
+/** La forma de una pareja (la comprueba también `cuadricula.sql`). */
+export const PAIR_PATTERN = /^[tl]:[a-z0-9]+\|[tl]:[a-z0-9]+$/;
 
 /** Cada casilla tiene al menos estas respuestas, y tantas de jugadores conocidos. */
 export const MIN_ANSWERS = 4;
 export const MIN_KNOWN = 2;
-/** Tableros válidos entre los que se elige el del día (el de dificultad mediana). */
+/** Tableros válidos entre los que se elige el de cada partida (el de dificultad mediana). */
 const CANDIDATES = 40;
 const MAX_TRIES = 4_000;
 /** Cuántas filas son franquicias (el resto, logros): casi siempre una o dos. */
@@ -266,20 +261,29 @@ export function canFill(cells: readonly (readonly number[])[]): boolean {
 }
 
 /** Respuestas de una casilla, de más a menos conocido, con lo que se espera que las elija la gente. */
-function cellAnswers(players: readonly GridPlayer[]): CellAnswers {
+export function cellAnswers(players: readonly GridPlayer[]): CellAnswers {
   const sorted = [...players].sort((a, b) => fame(b.facts) - fame(a.facts) || a.id - b.id);
   const weights = sorted.map((p) => (Math.max(0, fame(p.facts)) + PRIOR_FLOOR) ** PRIOR_POWER);
   const total = weights.reduce((s, w) => s + w, 0);
   return { ids: sorted.map((p) => p.id), prior: weights.map((w) => Math.round((w / total) * 1e5) / 1e5) };
 }
 
+/** Las respuestas de la casilla de dos cabeceras (las calcula el servidor al responder). */
+export function cellAnswersFor(players: readonly GridPlayer[], row: Header, col: Header): CellAnswers {
+  const [a, b] = [headerTest(row), headerTest(col)];
+  return cellAnswers(players.filter((p) => a(p) && b(p)));
+}
+
+/** Si un jugador cumple las dos cabeceras. */
+export const fitsCell = (player: GridPlayer, row: Header, col: Header): boolean => headerTest(row)(player) && headerTest(col)(player);
+
 /**
- * El tablero del día: arriba tres franquicias; a la izquierda, franquicias o logros. Cada casilla con `MIN_ANSWERS`
+ * Un tablero al azar: arriba tres franquicias; a la izquierda, franquicias o logros. Cada casilla con `MIN_ANSWERS`
  * respuestas o más (`MIN_KNOWN` de jugadores conocidos) y las 9 se pueden llenar con jugadores distintos. De
- * `CANDIDATES` tableros así, el de dificultad mediana (cuántos conocidos hay en cada casilla): todos los días cuesta
+ * `CANDIDATES` tableros así, el de dificultad mediana (cuántos conocidos hay en cada casilla): todas las partidas cuestan
  * parecido. null si no hay datos para ninguno.
  */
-export function buildPuzzle(players: readonly GridPlayer[], day: string, rng: Rng): DayPuzzle | null {
+export function buildBoard(players: readonly GridPlayer[], rng: Rng): Board | null {
   const known = new Set(players.filter((p) => isKnown(p.facts)).map((p) => p.id));
   const usable = ACHIEVEMENTS.filter((a) => players.filter((p) => a.test(p.facts)).length >= MIN_ANSWERS * 3);
   const match = new Map<string, GridPlayer[]>();
@@ -322,26 +326,12 @@ export function buildPuzzle(players: readonly GridPlayer[], day: string, rng: Rn
   if (candidates.length === 0) return null;
   const order = candidates.map((c, i) => ({ c, i })).sort((a, b) => a.c.difficulty - b.c.difficulty || a.i - b.i);
   const chosen = order[Math.floor(order.length / 2)].c;
-  return {
-    v: 1,
-    day,
-    target: 0,
-    rows: chosen.rows,
-    cols: chosen.cols,
-    cells: chosen.cells.map(cellAnswers),
-    players: players
-      .map((p): PlayerTuple => [p.id, p.name, p.from, p.to])
-      .sort((a, b) => a[1].localeCompare(b[1], "es") || a[0] - b[0]),
-  };
+  return { rows: chosen.rows, cols: chosen.cols, cells: chosen.cells.map(cellAnswers) };
 }
 
-export const publicPuzzle = (puzzle: DayPuzzle): PublicPuzzle => ({
-  day: puzzle.day,
-  rows: puzzle.rows,
-  cols: puzzle.cols,
-  sizes: puzzle.cells.map((c) => c.ids.length),
-  players: puzzle.players,
-});
+/** Todos los que se pueden decir, por orden alfabético (lo que viaja al buscador). */
+export const playerList = (players: readonly GridPlayer[]): PlayerTuple[] =>
+  players.map((p): PlayerTuple => [p.id, p.name, p.from, p.to]).sort((a, b) => a[1].localeCompare(b[1], "es") || a[0] - b[0]);
 
 const isHeader = (h: unknown): h is Header => {
   const x = h as Header | null;
@@ -349,28 +339,6 @@ const isHeader = (h: unknown): h is Header => {
   if (x.kind === "team") return Number.isInteger(x.id) && typeof x.name === "string" && typeof x.abbr === "string";
   return x.kind === "logro" && typeof x.id === "string" && typeof x.label === "string" && typeof x.hint === "string";
 };
-
-/** Lo que vuelve de la base de datos, sin fiarse de la forma. */
-export function isDayPuzzle(value: unknown): value is DayPuzzle {
-  const p = value as DayPuzzle | null;
-  return (
-    !!p &&
-    p.v === 1 &&
-    typeof p.day === "string" &&
-    p.target === 0 &&
-    Array.isArray(p.rows) &&
-    p.rows.length === SIZE &&
-    p.rows.every(isHeader) &&
-    Array.isArray(p.cols) &&
-    p.cols.length === SIZE &&
-    p.cols.every(isHeader) &&
-    Array.isArray(p.cells) &&
-    p.cells.length === CELLS &&
-    p.cells.every((c) => Array.isArray(c?.ids) && Array.isArray(c.prior) && c.ids.length === c.prior.length && c.ids.every(Number.isInteger)) &&
-    Array.isArray(p.players) &&
-    p.players.every((t) => Array.isArray(t) && Number.isInteger(t[0]) && typeof t[1] === "string")
-  );
-}
 
 // ---------------------------------------------------------------------------------------------------------
 // Rareza
@@ -380,11 +348,11 @@ export const PRIOR_WEIGHT = 25;
 /** Una "joya": un acierto que pone menos de esta parte de la gente. */
 export const JEWEL_SHARE = 0.05;
 
-/** Cuántas veces se ha puesto a cada jugador en cada casilla (casilla → jugador → veces). */
-export type CellCounts = ReadonlyMap<number, ReadonlyMap<number, number>>;
+/** Cuántas veces se ha puesto a cada jugador para cada pareja de criterios (`pairKey` → jugador → veces). */
+export type PairCounts = ReadonlyMap<string, ReadonlyMap<number, number>>;
 
 /**
- * Qué parte de la gente pone a ese jugador en esa casilla (de 0 a 1): lo que se ha visto, acercado a lo esperado
+ * Qué parte de la gente pone a ese jugador en esa casilla (de 0 a 1; `counts` = los de su pareja de criterios): lo que se ha visto, acercado a lo esperado
  * mientras haya pocas partidas. `extra` = esta misma respuesta, que aún no está en `counts`.
  */
 export function shareOf(answers: CellAnswers, counts: ReadonlyMap<number, number> | undefined, playerId: number, extra = 0): number {
@@ -406,27 +374,37 @@ export function shareText(share: number): string {
 // Partida
 
 export const MAX_GUESSES = CELLS;
-export const HIT_POINTS = 1;
-/** Las joyas ya no dan puntos (Tarea 8.14): se enseñan, y las 9 casillas dan uno más. */
-export const MAX_JEWELS = 2;
-export const FULL_BONUS = 1;
-/** 10 como mucho (Tarea 8.14, como cada reto de las ligas): 9 aciertos y 1 por hacer las 9. */
-export const MAX_POINTS = CELLS * HIT_POINTS + FULL_BONUS;
 
-/** Cada intento: casilla, jugador y, si acertó, qué parte de la gente lo ponía en ese momento (fija sus puntos). */
+/** Cada intento: casilla, jugador y, si acertó, qué parte de la gente lo ponía en ese momento (fija su rareza). */
 export type Answer = { c: number; p: number; s: number | null };
 
-/** La partida en el servidor (nunca sale tal cual). */
-export type CuadriculaRun = { v: 1; day: string; answers: Answer[] };
+/** La partida en el servidor: su tablero (sin las respuestas, que se calculan al responder) y los intentos. */
+export type GridRun = { v: 2; day: string; rows: Header[]; cols: Header[]; /** Respuestas válidas de cada casilla. */ sizes: number[]; answers: Answer[] };
 
-export const newRun = (puzzle: Pick<DayPuzzle, "day">): CuadriculaRun => ({ v: 1, day: puzzle.day, answers: [] });
+export const newGridRun = (day: string, board: Board): GridRun => ({
+  v: 2,
+  day,
+  rows: board.rows,
+  cols: board.cols,
+  sizes: board.cells.map((c) => c.ids.length),
+  answers: [],
+});
 
-export function isCuadriculaRun(value: unknown): value is CuadriculaRun {
-  const run = value as CuadriculaRun | null;
+export function isGridRun(value: unknown): value is GridRun {
+  const run = value as GridRun | null;
   return (
     !!run &&
-    run.v === 1 &&
+    run.v === 2 &&
     typeof run.day === "string" &&
+    Array.isArray(run.rows) &&
+    run.rows.length === SIZE &&
+    run.rows.every(isHeader) &&
+    Array.isArray(run.cols) &&
+    run.cols.length === SIZE &&
+    run.cols.every(isHeader) &&
+    Array.isArray(run.sizes) &&
+    run.sizes.length === CELLS &&
+    run.sizes.every((n) => Number.isInteger(n)) &&
     Array.isArray(run.answers) &&
     run.answers.length <= MAX_GUESSES &&
     run.answers.every(
@@ -437,10 +415,20 @@ export function isCuadriculaRun(value: unknown): value is CuadriculaRun {
 
 export const isJewel = (a: Answer): boolean => a.s !== null && a.s < JEWEL_SHARE;
 
-export function runScore(run: CuadriculaRun): { hits: number; jewels: number; finished: boolean; points: number } {
-  const hits = run.answers.filter((a) => a.s !== null).length;
-  const jewels = Math.min(MAX_JEWELS, run.answers.filter(isJewel).length);
-  return { hits, jewels, finished: run.answers.length >= MAX_GUESSES, points: hits * HIT_POINTS + (hits === CELLS ? FULL_BONUS : 0) };
+/** Fila y columna de una casilla. */
+export const cellHeaders = (run: Pick<GridRun, "rows" | "cols">, cell: number): [row: Header, col: Header] => [
+  run.rows[Math.floor(cell / SIZE)],
+  run.cols[cell % SIZE],
+];
+
+/**
+ * Cómo va: aciertos (lo que cuenta para el récord) y, a igualdad, la rareza media de los aciertos en % con un decimal
+ * (menos es mejor; null sin aciertos).
+ */
+export function gridScore(run: Pick<GridRun, "answers">): { hits: number; rarity: number | null; jewels: number; finished: boolean } {
+  const shares = run.answers.flatMap((a) => (a.s === null ? [] : [a.s]));
+  const rarity = shares.length === 0 ? null : Math.round((shares.reduce((s, x) => s + x, 0) / shares.length) * 1000) / 10;
+  return { hits: shares.length, rarity, jewels: run.answers.filter(isJewel).length, finished: run.answers.length >= MAX_GUESSES };
 }
 
 /** Lo que se ve de una casilla jugada. */
@@ -449,81 +437,80 @@ export type CellView = { id: number; name: string; from: number; to: number; hit
 /** Al acabar, en cada casilla: las respuestas más puestas. */
 export type TopAnswer = { id: number; name: string; share: number };
 
-export type RunSummary = { points: number; hits: number; jewels: number; rows: string[]; /** Lo añade la API (Tarea 8.5). */ receipt?: string };
-
-export type RunView = {
+export type GridView = {
   day: string;
+  rows: Header[];
+  cols: Header[];
+  sizes: number[];
   cells: (CellView | null)[];
   used: number;
   finished: boolean;
-  points: number;
-  /** Al acabar: las tres más puestas de cada casilla. */
+  /** Casillas acertadas. */
+  score: number;
+  /** Rareza media de los aciertos, en % (null sin aciertos). */
+  rarity: number | null;
+  jewels: number;
+  /** Al acabar: las tres más puestas de cada casilla (las añade el servidor con `topAnswers`). */
   top: TopAnswer[][] | null;
-  summary: RunSummary | null;
 };
-
-/** Para compartir: tres filas de 🟩🟥 (sin nombres). */
-export function shareRows(run: CuadriculaRun): string[] {
-  const byCell = new Map(run.answers.map((a) => [a.c, a]));
-  return Array.from({ length: SIZE }, (_, r) =>
-    Array.from({ length: SIZE }, (_, c) => (byCell.get(cellIndex(r, c))?.s != null ? "o" : "x")).join("")
-  );
-}
 
 export const TOP_ANSWERS = 3;
 
-export function viewRun(run: CuadriculaRun, puzzle: DayPuzzle, counts?: CellCounts): RunView {
-  const names = new Map(puzzle.players.map((t) => [t[0], t]));
+/** Las más puestas de una casilla (con las respuestas y lo puesto para su pareja). */
+export function topAnswers(answers: CellAnswers, counts: ReadonlyMap<number, number> | undefined, names: ReadonlyMap<number, string>): TopAnswer[] {
+  return answers.ids
+    .map((id) => ({ id, name: names.get(id) ?? "", share: shareOf(answers, counts, id) }))
+    .sort((a, b) => b.share - a.share || a.id - b.id)
+    .slice(0, TOP_ANSWERS);
+}
+
+export function viewGrid(run: GridRun, names: ReadonlyMap<number, Pick<GridPlayer, "name" | "from" | "to">>, top: TopAnswer[][] | null = null): GridView {
   const cells: (CellView | null)[] = Array.from({ length: CELLS }, () => null);
   for (const a of run.answers) {
-    const t = names.get(a.p);
-    cells[a.c] = { id: a.p, name: t?.[1] ?? "", from: t?.[2] ?? 0, to: t?.[3] ?? 0, hit: a.s !== null, share: a.s, jewel: isJewel(a) };
+    const p = names.get(a.p);
+    cells[a.c] = { id: a.p, name: p?.name ?? "", from: p?.from ?? 0, to: p?.to ?? 0, hit: a.s !== null, share: a.s, jewel: isJewel(a) };
   }
-  const { hits, jewels, finished, points } = runScore(run);
-  const top = finished
-    ? puzzle.cells.map((answers, cell) =>
-        answers.ids
-          .map((id) => ({ id, name: names.get(id)?.[1] ?? "", share: shareOf(answers, counts?.get(cell), id) }))
-          .sort((a, b) => b.share - a.share || a.id - b.id)
-          .slice(0, TOP_ANSWERS)
-      )
-    : null;
+  const { hits, rarity, jewels, finished } = gridScore(run);
   return {
     day: run.day,
+    rows: run.rows,
+    cols: run.cols,
+    sizes: run.sizes,
     cells,
     used: run.answers.length,
     finished,
-    points,
-    top,
-    summary: finished ? { points, hits, jewels, rows: shareRows(run) } : null,
+    score: hits,
+    rarity,
+    jewels,
+    top: finished ? top : null,
   };
 }
 
 export type GuessError = "out-of-order" | "unknown-player" | "repeated" | "cell-done" | "bad-cell";
 
 /**
- * Intento `index`: `playerId` en la casilla `cell`. Lo decide el servidor: un intento ya contestado devuelve lo que
- * contó (`changed` false); ni un jugador que no está en la lista, ni uno ya puesto, ni una casilla ya jugada gastan
- * intento. `counts` = lo que se ha puesto en esa casilla hasta ahora (para congelar la rareza del acierto).
+ * Intento `index`: el jugador `player` (null = no está en la lista) en la casilla `cell`. Lo decide el servidor: un
+ * intento ya contestado no cambia nada (`changed` false); ni un jugador que no está en la lista, ni uno ya puesto, ni una
+ * casilla ya jugada gastan intento. `answers` = las respuestas de esa casilla (`cellAnswersFor`) y `counts` = lo puesto
+ * para su pareja hasta ahora: congelan la rareza del acierto.
  */
-export function guessRun(
-  run: CuadriculaRun,
-  puzzle: DayPuzzle,
+export function guessGrid(
+  run: GridRun,
   index: number,
   cell: number,
-  playerId: number,
-  counts?: CellCounts
-): { state: CuadriculaRun; outcome: RunView; changed: boolean } | { error: GuessError } {
+  player: GridPlayer | null,
+  answers: () => CellAnswers,
+  counts: ReadonlyMap<number, number> | undefined
+): { state: GridRun; changed: boolean } | { error: GuessError } {
   if (!Number.isInteger(index) || index < 0) return { error: "out-of-order" };
-  if (index < run.answers.length) return { state: run, outcome: viewRun(run, puzzle, counts), changed: false };
-  if (index !== run.answers.length || runScore(run).finished) return { error: "out-of-order" };
+  if (index < run.answers.length) return { state: run, changed: false };
+  if (index !== run.answers.length || run.answers.length >= MAX_GUESSES) return { error: "out-of-order" };
   if (!Number.isInteger(cell) || cell < 0 || cell >= CELLS) return { error: "bad-cell" };
   if (run.answers.some((a) => a.c === cell)) return { error: "cell-done" };
-  if (!puzzle.players.some((t) => t[0] === playerId)) return { error: "unknown-player" };
-  if (run.answers.some((a) => a.p === playerId)) return { error: "repeated" };
-  const answers = puzzle.cells[cell];
-  const hit = answers.ids.includes(playerId);
-  const share = hit ? Math.round(shareOf(answers, counts?.get(cell), playerId, 1) * 1e4) / 1e4 : null;
-  const state: CuadriculaRun = { ...run, answers: [...run.answers, { c: cell, p: playerId, s: share }] };
-  return { state, outcome: viewRun(state, puzzle, counts), changed: true };
+  if (!player) return { error: "unknown-player" };
+  if (run.answers.some((a) => a.p === player.id)) return { error: "repeated" };
+  const [row, col] = cellHeaders(run, cell);
+  const hit = fitsCell(player, row, col);
+  const share = hit ? Math.round(shareOf(answers(), counts, player.id, 1) * 1e4) / 1e4 : null;
+  return { state: { ...run, answers: [...run.answers, { c: cell, p: player.id, s: share }] }, changed: true };
 }

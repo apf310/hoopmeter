@@ -134,7 +134,7 @@ export function SeenRow({ game, day, level, score }: { game: GameMatchup; day: s
               </button>
             )}
             <Link
-              href="/juegos/pasaporte"
+              href="/cuenta/pasaporte"
               className="inline-flex items-center gap-0.5 font-display text-sm font-bold uppercase tracking-wider text-orange-400 outline-none transition-colors hover:text-orange-300 focus-visible:text-orange-300"
             >
               Pasaporte

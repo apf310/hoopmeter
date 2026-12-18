@@ -1,45 +1,42 @@
-// Tests de Carrera oculta (Tarea 8.4). Se lanzan con `npm test`.
+// Tests de Carrera oculta (Tarea 8.4; racha del modo libre, 8B.2). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { seededRng } from "./adivina.ts";
 import {
-  buildPuzzle,
   buildSuspects,
   careerOf,
   careerTimeline,
+  carreraPhoto,
+  carreraTarget,
   CLUE_ORDER,
   clueText,
   GUESSABLE_MIN_SEASONS,
   honoursOf,
   initialsOf,
+  isCarreraPhoto,
   isCarreraRun,
-  isDayPuzzle,
-  MAX_GUESSES,
-  newRun,
-  playRun,
-  POINTS_BY_GUESS,
-  POINTS_WITH_TEAMS,
-  pointsFor,
+  isCarreraTarget,
+  MAX_MOVES,
+  newCarreraRun,
+  pickCarrera,
+  playCarrera,
   positionName,
-  publicPuzzle,
-  runScore,
   seasonOf,
   seasonTeams,
-  shareRow,
   STAR_SALARY,
   TARGET_MIN_SEASONS,
   targetCandidates,
   TEAMS_MOVE,
-  viewRun,
+  viewCarrera,
+  type CarreraPhoto,
   type CarreraRun,
-  type DayPuzzle,
   type Honours,
+  type Move,
   type PlayerRow,
   type PuzzleData,
   type SeasonRow,
   type TeamInfo,
 } from "./carrera.ts";
-import { CHALLENGES, parseProgress, serializeProgress, addResult, EMPTY_PROGRESS, shareText } from "./games.ts";
 
 const DAY = "2026-11-27";
 
@@ -88,21 +85,37 @@ function data(players: PlayerRow[], rows: SeasonRow[], honours = new Map<number,
   return { players, seasons: rows, honours, teams: TEAMS };
 }
 
-/** Una foto del día con el jugador 1 (7 temporadas) y otros dos que se pueden decir. */
-function puzzle(): DayPuzzle {
-  const players = [player(1), player(2, { active: false, teamId: null, salary: null }), player(3)];
-  const rows = [...seasons(1, 7), ...seasons(2, 12, 1990, 2), ...seasons(3, 6, 2015, 3)];
-  const built = buildPuzzle(data(players, rows), DAY, new Set([2, 3]), seededRng(1));
+/** Pueden salir 1 (7 temporadas, en activo), 2 (leyenda, 12) y 3 (en activo, 6); del 4 al 8, solo se pueden decir. */
+function sample(): PuzzleData {
+  const extras = [4, 5, 6, 7, 8];
+  const players = [player(1), player(2, { active: false, teamId: null, salary: null }), player(3), ...extras.map((id) => player(id, { salary: 1 }))];
+  const rows = [...seasons(1, 7), ...seasons(2, 12, 1990, 2), ...seasons(3, 6, 2015, 3), ...extras.flatMap((id) => seasons(id, 3))];
+  return data(players, rows);
+}
+
+function photo(): CarreraPhoto {
+  const built = carreraPhoto(sample(), DAY);
   assert.ok(built);
-  assert.equal(built.target, 1);
   return built;
 }
 
-const play = (run: CarreraRun, p: DayPuzzle, move: number | typeof TEAMS_MOVE) => {
-  const result = playRun(run, p, run.answers.length, move);
-  assert.ok(!("error" in result), JSON.stringify(result));
-  return result;
-};
+const target = (id: number) => carreraTarget(sample(), id)!;
+
+/** Juega las jugadas en orden desde el jugador 1; con cada acierto entra el siguiente de `nexts`. */
+function play(moves: Move[], nexts: (number | null)[] = [2, 3, null]): CarreraRun {
+  const p = photo();
+  let run = newCarreraRun(DAY, target(1));
+  let n = 0;
+  for (const [index, move] of moves.entries()) {
+    const hit = move === run.current?.id;
+    const next = nexts[n];
+    const result = playCarrera(run, p, index, move, next == null ? null : target(next));
+    assert.ok(!("error" in result), JSON.stringify(result));
+    if (hit) n++;
+    run = result.state;
+  }
+  return run;
+}
 
 describe("carrera", () => {
   it("temporadas: de 1999 a \"1999-00\", con huecos y los equipos de un traspaso", () => {
@@ -184,43 +197,41 @@ describe("carrera", () => {
     assert.deepEqual(active.map((p) => p.id), [1, 3]);
   });
 
-  it("foto del día: mitad leyendas y mitad en activo, sin repetir y con la temporada en curso", () => {
-    const players = [player(1), player(2), player(3, { active: false, teamId: null }), player(4, { active: false, teamId: null })];
-    const rows = [...seasons(1, 6, 2021), ...seasons(2, 6), ...seasons(3, 10, 1985), ...seasons(4, 10, 1990)];
-    const picks = new Map<number, number>();
-    for (let seed = 0; seed < 400; seed++) {
-      const p = buildPuzzle(data(players, rows), DAY, new Set(), seededRng(seed))!;
-      picks.set(p.target, (picks.get(p.target) ?? 0) + 1);
-      assert.equal(p.current, "2026-27");
-    }
-    const legends = (picks.get(3) ?? 0) + (picks.get(4) ?? 0);
-    assert.ok(legends > 150 && legends < 250, `leyendas ${legends} de 400`);
-    // Sin repetir: si ya han salido todos los de un grupo, del otro; si todos, entre todos
-    for (let seed = 0; seed < 50; seed++) assert.equal(buildPuzzle(data(players, rows), DAY, new Set([1, 2, 3]), seededRng(seed))!.target, 4);
-    assert.ok(buildPuzzle(data(players, rows), DAY, new Set([1, 2, 3, 4]), seededRng(3)));
-    assert.equal(buildPuzzle(data([player(9)], seasons(9, 3)), DAY, new Set(), seededRng(1)), null);
-    assert.equal(buildPuzzle(data(players, []), DAY, new Set(), seededRng(1)), null);
+  it("foto del día: a quién se puede decir y quién puede salir, leyendas y en activo por separado", () => {
+    const players = [player(1), player(2), player(3, { active: false, teamId: null }), player(4, { active: false, teamId: null }), player(5, { salary: 1 })];
+    const rows = [...seasons(1, 6, 2021), ...seasons(2, 6), ...seasons(3, 10, 1985), ...seasons(4, 10, 1990), ...seasons(5, 8)];
+    const p = carreraPhoto(data(players, rows), DAY)!;
+    assert.equal(p.current, "2026-27");
+    assert.deepEqual(p.legends, [3, 4]);
+    assert.deepEqual(p.active, [1, 2]);
+    assert.deepEqual(p.suspects.map((s) => s.id).sort(), [1, 2, 3, 4, 5]);
+    assert.ok(isCarreraPhoto(p));
+    assert.ok(isCarreraPhoto(JSON.parse(JSON.stringify(p))));
+    assert.equal(isCarreraPhoto({ ...p, legends: [], active: [] }), false);
+    assert.equal(isCarreraPhoto({ ...p, target: 1 }), false);
+    assert.equal(carreraPhoto(data([player(9)], seasons(9, 3)), DAY), null);
+    assert.equal(carreraPhoto(data(players, []), DAY), null);
   });
 
-  it("foto del día: lo que viaja al cliente no lleva equipos ni pistas, y se valida al leerla", () => {
-    const p = puzzle();
-    assert.equal(p.seasons.length, 7);
-    assert.equal(p.profile.initials, "J. 1.");
-    assert.ok(isDayPuzzle(p));
-    assert.ok(isDayPuzzle(JSON.parse(JSON.stringify(p))));
+  it("el siguiente: mitad leyendas y mitad en activo, sin repetir en la partida", () => {
+    const groups = { legends: [3, 4], active: [1, 2] };
+    let legends = 0;
+    for (let seed = 0; seed < 400; seed++) if ([3, 4].includes(pickCarrera(groups, new Set(), seededRng(seed))!)) legends++;
+    assert.ok(legends > 150 && legends < 250, `leyendas ${legends} de 400`);
+    for (let seed = 0; seed < 50; seed++) assert.equal(pickCarrera(groups, new Set([1, 2, 3]), seededRng(seed)), 4);
+    assert.equal(pickCarrera(groups, new Set([1, 2, 3, 4]), seededRng(1)), null);
+  });
 
-    const pub = publicPuzzle(p);
-    const text = JSON.stringify(pub);
-    assert.ok(!text.includes("teams"), "sin equipos");
-    assert.ok(!text.includes("OKC") || pub.suspects.some((s) => s.team === "OKC"), "OKC solo como equipo de hoy de quien se puede decir");
-    assert.ok(!("profile" in pub) && !("target" in pub));
-    assert.deepEqual(Object.keys(pub.seasons[0]).sort(), ["age", "ast", "gp", "pts", "reb", "season"]);
-
-    assert.equal(isDayPuzzle({ ...p, v: 2 }), false);
-    assert.equal(isDayPuzzle({ ...p, target: 99 }), false);
-    assert.equal(isDayPuzzle({ ...p, seasons: [] }), false);
-    assert.equal(isDayPuzzle({ ...p, seasons: [{ ...p.seasons[0], season: "Career" }] }), false);
-    assert.equal(isDayPuzzle({ ...p, profile: { ...p.profile, honours: undefined } }), false);
+  it("el jugador en curso: su carrera con equipos y sus pistas (solo en el servidor)", () => {
+    const t = target(1);
+    assert.equal(t.seasons.length, 7);
+    assert.equal(t.profile.initials, "J. 1.");
+    assert.ok(isCarreraTarget(t));
+    assert.ok(isCarreraTarget(JSON.parse(JSON.stringify(t))));
+    assert.equal(carreraTarget(sample(), 99), null);
+    assert.equal(isCarreraTarget({ ...t, seasons: [] }), false);
+    assert.equal(isCarreraTarget({ ...t, seasons: [{ ...t.seasons[0], season: "Career" }] }), false);
+    assert.equal(isCarreraTarget({ ...t, profile: { ...t.profile, honours: undefined } }), false);
   });
 
   it("pistas: posición y altura, país, draft, palmarés e iniciales", () => {
@@ -262,112 +273,76 @@ describe("carrera", () => {
     assert.equal(honours.get(2), undefined);
   });
 
-  it("puntos (Tarea 8.14, sobre 10): 10/9/7/6/4/3 y la mitad con los equipos; sin acertar, 0", () => {
-    assert.deepEqual(POINTS_BY_GUESS, [10, 9, 7, 6, 4, 3]);
-    assert.deepEqual(POINTS_WITH_TEAMS, [5, 5, 4, 3, 2, 2]);
-    assert.equal(POINTS_BY_GUESS.length, MAX_GUESSES);
-    assert.equal(CHALLENGES.find((c) => c.id === "carrera")?.maxPoints, POINTS_BY_GUESS[0]);
-    assert.equal(pointsFor(1, true, false), 10);
-    assert.equal(pointsFor(1, true, true), 5);
-    assert.equal(pointsFor(6, true, true), 2);
-    assert.equal(pointsFor(6, false, false), 0);
-  });
-
-  it("partida: cada fallo destapa una pista; acertar acaba y lo destapa todo", () => {
-    const p = puzzle();
-    let run = newRun(p);
-    let view = viewRun(run, p);
-    assert.deepEqual(view.clues, []);
+  it("partida: lo que sale del servidor no lleva equipos, pistas ni nombre mientras se juega", () => {
+    const view = viewCarrera(play([]), photo());
+    assert.equal(view.seasons?.length, 7);
+    assert.deepEqual(Object.keys(view.seasons![0]).sort(), ["age", "ast", "gp", "pts", "reb", "season"]);
     assert.equal(view.teams, null);
+    assert.deepEqual(view.clues, []);
+    assert.equal(view.left, MAX_MOVES);
     assert.equal(view.answer, null);
-
-    ({ state: run, outcome: view } = play(run, p, 2));
-    assert.deepEqual(view.clues.map((c) => c.key), ["body"]);
-    assert.equal(view.guesses[0].hit, false);
-    assert.equal(view.step, 1);
-    ({ state: run, outcome: view } = play(run, p, 3));
-    assert.deepEqual(view.clues.map((c) => c.key), ["body", "country"]);
-    assert.equal(view.finished, false);
-
-    ({ state: run, outcome: view } = play(run, p, 1));
-    assert.ok(view.finished && view.solved);
-    assert.equal(view.clues.length, CLUE_ORDER.length);
-    assert.equal(view.teams?.length, p.seasons.length);
-    assert.equal(view.answer?.id, 1);
-    assert.deepEqual(view.summary, { points: 7, attempts: 3, solved: true, withTeams: false, rows: ["xxo"] });
-    // Acabada: nada más cuenta
-    assert.deepEqual(playRun(run, p, run.answers.length, TEAMS_MOVE), { error: "out-of-order" });
+    assert.ok(!JSON.stringify(view).includes("Jugador 1\""));
   });
 
-  it("ver los equipos: una sola vez, en cualquier momento, y deja los puntos a la mitad", () => {
-    const p = puzzle();
-    let run = newRun(p);
-    let view;
-    ({ state: run, outcome: view } = play(run, p, TEAMS_MOVE));
+  it("cada fallo destapa una pista; acertar suma 1 y trae al siguiente sin pistas ni equipos", () => {
+    const two = viewCarrera(play([2, 3]), photo());
+    assert.deepEqual(two.clues.map((c) => c.key), ["body", "country"]);
+    assert.equal(two.left, MAX_MOVES - 2);
+    const next = viewCarrera(play([2, 1]), photo());
+    assert.equal(next.score, 1);
+    assert.equal(next.previous?.id, 1);
+    assert.equal(next.seasons?.length, 12);
+    assert.deepEqual(next.clues, []);
+    assert.deepEqual(next.guesses, []);
+    assert.equal(next.teams, null);
+    assert.equal(next.left, MAX_MOVES);
+  });
+
+  it("ver los equipos gasta una jugada, una vez por jugador y nunca la última", () => {
+    const run = play([TEAMS_MOVE]);
+    const view = viewCarrera(run, photo());
     assert.equal(view.withTeams, true);
-    assert.equal(view.teams?.length, p.seasons.length);
-    assert.deepEqual(view.teams?.[0], [{ id: 1, abbr: "OKC", gp: null }]);
-    assert.deepEqual(view.clues, [], "ver los equipos no es un fallo");
-    assert.equal(view.guesses.length, 0);
-    assert.deepEqual(playRun(run, p, run.answers.length, TEAMS_MOVE), { error: "repeated" });
-
-    ({ state: run, outcome: view } = play(run, p, 3));
-    ({ state: run, outcome: view } = play(run, p, 1));
-    assert.deepEqual(view.summary, { points: POINTS_WITH_TEAMS[1], attempts: 2, solved: true, withTeams: true, rows: ["xc"] });
-    assert.equal(shareRow([{ hit: false }, { hit: true }], false), "xo");
+    assert.equal(view.left, MAX_MOVES - 1);
+    assert.equal(view.teams?.length, 7);
+    assert.deepEqual(view.clues, [], "ver los equipos no destapa pistas");
+    assert.deepEqual(playCarrera(run, photo(), 1, TEAMS_MOVE, null), { error: "repeated" });
+    assert.deepEqual(playCarrera(play([2, 3, 4, 5, 6]), photo(), 5, TEAMS_MOVE, null), { error: "last-move" });
+    // Con el siguiente jugador, otra vez sin equipos
+    assert.equal(viewCarrera(play([TEAMS_MOVE, 1]), photo()).teams, null);
   });
 
-  it("seis fallos: acaba sin puntos, con el jugador y todas las pistas", () => {
-    const players = [player(1), ...Array.from({ length: 7 }, (_, i) => player(10 + i, { salary: null }))];
-    const rows = [...seasons(1, 6), ...players.slice(1).flatMap((pl) => seasons(pl.id, 2))];
-    const p = buildPuzzle(data(players, rows), DAY, new Set(), seededRng(5))!;
-    assert.equal(p.target, 1);
-    let run = newRun(p);
-    let view = viewRun(run, p);
-    for (let i = 0; i < MAX_GUESSES; i++) ({ state: run, outcome: view } = play(run, p, 10 + i));
-    assert.ok(view.finished && !view.solved);
+  it("seis jugadas sin acertar acaban la partida: el jugador, sus equipos y todas las pistas", () => {
+    const view = viewCarrera(play([TEAMS_MOVE, 2, 3, 4, 5, 6]), photo());
+    assert.equal(view.finished, true);
+    assert.equal(view.score, 0);
     assert.equal(view.answer?.id, 1);
     assert.equal(view.clues.length, CLUE_ORDER.length);
-    assert.deepEqual(view.summary, { points: 0, attempts: 6, solved: false, withTeams: false, rows: ["xxxxxx"] });
-    assert.deepEqual(playRun(run, p, run.answers.length, 16), { error: "out-of-order" });
-    assert.equal(runScore(run).misses, 6);
+    assert.equal(view.teams?.length, 7);
   });
 
-  it("el servidor manda: reenviar devuelve lo que contó, y ni repetidos ni desconocidos gastan intento", () => {
-    const p = puzzle();
-    const start = newRun(p);
-    const first = play(start, p, 2);
-    const again = playRun(first.state, p, 0, 3);
-    assert.ok(!("error" in again));
-    assert.equal(again.changed, false);
-    assert.equal(again.outcome.guesses[0].id, 2);
-    assert.deepEqual(playRun(first.state, p, 1, 2), { error: "repeated" });
-    assert.deepEqual(playRun(first.state, p, 1, 999), { error: "unknown-player" });
-    assert.deepEqual(playRun(first.state, p, 3, 3), { error: "out-of-order" });
-    assert.deepEqual(playRun(first.state, p, -1, 3), { error: "out-of-order" });
+  it("sin más jugadores que sacar, se acaba con la racha entera", () => {
+    const view = viewCarrera(play([1, 2, 3]), photo());
+    assert.equal(view.finished, true);
+    assert.equal(view.score, 3);
+    assert.equal(view.seasons, null);
+    assert.equal(view.answer, null);
+  });
+
+  it("el servidor manda: reenviar devuelve lo que contó, y ni repetidos ni desconocidos gastan jugada", () => {
+    const p = photo();
+    const run = play([2]);
+    const again = playCarrera(run, p, 0, 3, null);
+    assert.ok(!("error" in again) && !again.changed && again.state.answers[0] === 2);
+    assert.deepEqual(playCarrera(run, p, 1, 2, null), { error: "repeated" });
+    assert.deepEqual(playCarrera(run, p, 1, 999, null), { error: "unknown-player" });
+    assert.deepEqual(playCarrera(run, p, 3, 3, null), { error: "out-of-order" });
+    assert.deepEqual(playCarrera(play([1, 2, 3]), p, 3, 3, null), { error: "out-of-order" }, "acabada");
   });
 
   it("partida guardada: se valida su forma", () => {
-    const p = puzzle();
-    const run = play(newRun(p), p, TEAMS_MOVE).state;
-    assert.ok(isCarreraRun(run));
-    assert.ok(isCarreraRun(JSON.parse(JSON.stringify(run))));
-    assert.equal(isCarreraRun({ ...run, answers: [TEAMS_MOVE, TEAMS_MOVE] }), false);
-    assert.equal(isCarreraRun({ ...run, answers: [1, 2, 3, 4, 5, 6, 7] }), false);
-    assert.equal(isCarreraRun({ ...run, answers: ["otra"] }), false);
-    assert.equal(isCarreraRun({ ...run, v: 2 }), false);
-  });
-
-  it("resultado: se guarda en el dispositivo y se comparte sin el nombre", () => {
-    const p = puzzle();
-    let run = play(newRun(p), p, TEAMS_MOVE).state;
-    const { outcome } = play(run, p, 1);
-    run = play(newRun(p), p, 1).state;
-    const summary = outcome.summary!;
-    const progress = parseProgress(serializeProgress(addResult(EMPTY_PROGRESS, { day: DAY, game: "carrera", points: summary.points, rows: summary.rows })));
-    assert.deepEqual(progress.results, [{ day: DAY, game: "carrera", points: 5, rows: ["c"] }]);
-    const text = shareText({ day: DAY, results: progress.results, streakDays: 1, url: "https://hoopmeter.com/juegos" });
-    assert.ok(text.includes("Carrera oculta · 5/10\n🟨"));
-    assert.ok(!text.includes("Jugador 1"));
+    assert.ok(isCarreraRun(JSON.parse(JSON.stringify(play([TEAMS_MOVE, 2, 1])))));
+    assert.equal(isCarreraRun({ ...play([]), answers: ["x"] }), false);
+    assert.equal(isCarreraRun({ ...play([]), current: { id: 1 } }), false);
+    assert.equal(isCarreraRun(null), false);
   });
 });

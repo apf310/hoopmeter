@@ -10,7 +10,8 @@ import { PieceTile } from "./PrizeShowcase";
 
 /**
  * Tus premios en /cuenta (Tarea 8.7): todas tus piezas y las tres de tu perfil público (★; sin elegir, tus tres mejores).
- * Las nuevas se abren con la entrega (a oscuras, se enciende el foco) y quedan vistas en todos tus dispositivos.
+ * Las nuevas se abren con la entrega (a oscuras, se enciende el foco) y quedan vistas en todos tus dispositivos. Desde la
+ * Tarea 8B.1 solo se reparte Fundador: las del Reto (Espiral, Cancha, Constancia) que ganaste se quedan para mirarlas.
  */
 export function MyPrizes() {
   const prizes = useMyPrizes();
@@ -19,7 +20,7 @@ export function MyPrizes() {
   const [saving, setSaving] = useState(false);
   const section = useRef<HTMLElement>(null);
 
-  // Desde el botón de Premios de Juegos (Tarea 8.20): `/cuenta#premios` baja hasta aquí (se pinta después de navegar)
+  // `/cuenta#premios` baja hasta aquí (se pinta después de navegar)
   useEffect(() => {
     if (window.location.hash === "#premios") section.current?.scrollIntoView({ block: "start" });
   }, []);
@@ -48,8 +49,8 @@ export function MyPrizes() {
         {pieces.length > 0 && <p className="font-display text-sm font-bold uppercase tracking-wide text-slate-400">{pieces.length.toLocaleString("es-ES")} {pieces.length === 1 ? "pieza" : "piezas"}</p>}
       </div>
       <p className="max-w-2xl px-4 pt-1 text-sm text-slate-400 md:px-8">
-        Piezas únicas con tu alias grabado: el dibujo de cada una sale de tus resultados. Marca con ★ hasta {SHOWCASE_SIZE} para tu
-        perfil (si no eliges, salen tus {SHOWCASE_SIZE} mejores).
+        Piezas únicas con tu alias grabado. Las del Reto diario se quedan aquí aunque ya no se repartan. Marca con ★ hasta{" "}
+        {SHOWCASE_SIZE} para tu perfil (si no eliges, salen tus {SHOWCASE_SIZE} mejores).
       </p>
 
       {prizes === undefined ? (
@@ -71,8 +72,7 @@ export function MyPrizes() {
             </li>
           ))}
           <li className="text-xs text-slate-500 md:col-span-2">
-            La Espiral pueden ganarla las cuentas con {MIN_ACCOUNT_DAYS} días o más. Si la tuya es de las {FOUNDERS} primeras, al
-            cumplir la semana te llega la de Fundador.
+            Si tu cuenta es de las {FOUNDERS} primeras, al cumplir {MIN_ACCOUNT_DAYS} días te llega la de Fundador, con su número.
           </li>
         </ul>
       ) : (

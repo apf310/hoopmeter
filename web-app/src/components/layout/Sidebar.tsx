@@ -7,6 +7,7 @@ import { Tv } from "lucide-react";
 import { sidebarSection } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav-items";
+import { PortalButton } from "./PortalButton";
 import { SpoilerModeSelector } from "./SpoilerModeSelector";
 import { Wordmark } from "./Wordmark";
 import { SearchTrigger } from "@/components/search/SearchCommand";
@@ -16,7 +17,9 @@ import { ActiveSidebarAccountLink, SidebarAccountLink } from "@/components/accou
 
 export function Sidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-800 bg-slate-950 md:flex">
+    // overflow-y-auto: si no cabe todo (favoritos en un portátil de 768 px), la Sidebar entera hace scroll y el
+    // botón-portal se queda pegado al pie (sticky), siempre a la vista
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r [scrollbar-width:thin] border-slate-800 bg-slate-950 md:flex">
       <div className="flex h-20 items-center border-b border-slate-800 px-6">
         <Wordmark />
       </div>
@@ -43,6 +46,10 @@ export function Sidebar() {
         </Suspense>
       </div>
       <SidebarFavorites />
+      {/* Tarea 8B.1: el botón-portal de Minijuegos, al pie y separado por una línea */}
+      <div className="sticky bottom-0 mt-auto shrink-0 border-t border-slate-800 bg-slate-950 p-4 short:p-3">
+        <PortalButton variant="sidebar" />
+      </div>
     </aside>
   );
 }

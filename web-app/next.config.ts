@@ -17,6 +17,23 @@ const nextConfig: NextConfig = {
     loader: "custom",
     loaderFile: "./src/lib/image-loader.ts",
   },
+  async redirects() {
+    // Tarea 8B.1: Juegos sale de la app y pasa al portal de Minijuegos (308). Cada juego, al suyo; el Pasaporte, a la
+    // cuenta; el Reto, el ranking, las ligas y lo retirado antes (la liga privada, la Porra, el Quinteto), a la portada.
+    const games: [string, string][] = [
+      ["mas-o-menos", "mas-o-menos"],
+      ["tiro-ciego", "tiro-ciego"],
+      ["adivina", "radar"],
+      ["carrera-oculta", "carrera-oculta"],
+      ["3x3", "3x3"],
+    ];
+    return [
+      { source: "/juegos/pasaporte", destination: "/cuenta/pasaporte", permanent: true },
+      ...games.map(([from, to]) => ({ source: `/juegos/${from}`, destination: `/minijuegos/${to}`, permanent: true })),
+      { source: "/juegos", destination: "/minijuegos", permanent: true },
+      { source: "/juegos/:path*", destination: "/minijuegos", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

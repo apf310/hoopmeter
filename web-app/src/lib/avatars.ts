@@ -1,4 +1,4 @@
-// Imagen de perfil (Tarea 8.22): la que sale junto al alias en el ranking general, el perfil público y tu cuenta.
+// Imagen de perfil (Tarea 8.22): la que sale junto al alias en el top de los minijuegos, el perfil público y tu cuenta.
 //
 // `accounts.avatar` (cuentas.sql) es una de tres cosas:
 //   null        → la inicial del alias sobre un color que sale del propio alias (todas las cuentas la tienen de salida)

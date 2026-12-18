@@ -1,10 +1,11 @@
-// La "foto del día" de los retos iguales para todos (Tareas 8.3, 8.4, 8.10 y 8.11): Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego. Solo servidor.
+// La "foto del día" de los minijuegos de adivinar jugadores (Tareas 8.3, 8.4 y 8.11; modo libre desde la 8B.2): el Radar,
+// Carrera oculta y Tiro Ciego. Solo servidor.
 //
-// La foto (el jugador del día y todo lo que hace falta para jugar) se hace con el primer jugador del día y se guarda en
-// `game_days` (`backend-data/juegos.sql`): así es la misma para todos durante todo el día aunque el job diario cambie
-// medias a media mañana, y el jugador no se repite en `repeatDays` días. Si dos instancias la hacen a la vez, vale la
-// primera que llega a la base de datos. Sin la clave (o si Supabase falla), cada instancia la hace con una semilla del
-// día y la clave: sale igual en todas y no se puede adivinar leyendo el código.
+// La foto (a quién se puede decir, quién puede salir y lo que hace falta para jugarlo) se hace con el primer jugador del
+// día y se guarda en `game_days` (`backend-data/juegos.sql`): así es la misma para todos durante todo el día (y para toda
+// una partida) aunque el job diario cambie medias a media mañana. En el modo libre no hay jugador del día (`target` 0):
+// cada partida saca los suyos. Si dos instancias la hacen a la vez, vale la primera que llega a la base de datos. Sin la
+// clave (o si Supabase falla), cada instancia la hace con una semilla del día y la clave.
 import { seededRng, seedOf, type Rng } from "./adivina";
 import { addDays } from "./game-day";
 import { callGameDb, gameSecret, type RunGame } from "./game-runs";
@@ -17,7 +18,7 @@ const UNSHARED_MS = 5 * 60_000;
 type DayEntry<P> = { at: number; value: Promise<{ puzzle: P; shared: boolean }> };
 
 export function createDayStore<P extends { day: string; target: number }, D>(
-  game: Exclude<RunGame, "mas-o-menos">,
+  game: Extract<RunGame, "libre:radar" | "libre:tiro-ciego" | "libre:carrera-oculta">,
   {
     isPuzzle,
     repeatDays,
@@ -25,6 +26,7 @@ export function createDayStore<P extends { day: string; target: number }, D>(
     build,
   }: {
     isPuzzle: (value: unknown) => value is P;
+    /** Días sin repetir el jugador del día (0 = no hay jugador del día). */
     repeatDays: number;
     /** Los datos de la base de datos con los que se hace la foto. */
     load: () => Promise<D>;
@@ -47,12 +49,12 @@ export function createDayStore<P extends { day: string; target: number }, D>(
 
     const [data, recent] = await Promise.all([
       load(),
-      key
+      key && repeatDays > 0
         ? (callGameDb("game_day_recent", { p_secret: key, p_game: game, p_since: addDays(day, -repeatDays) }) as Promise<number[] | null>).catch(() => null)
         : Promise.resolve(null),
     ]);
     const puzzle = await build(data, day, new Set(recent ?? []), seededRng(seedOf(`${game}:${day}:${key ?? ""}`)));
-    if (!puzzle) throw new Error("No hay jugadores para el reto");
+    if (!puzzle) throw new Error(`[minijuegos/${game}] sin datos para la foto del día`);
 
     if (key) {
       try {

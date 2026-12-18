@@ -1,4 +1,5 @@
-// Partidas de los retos en el servidor (Tareas 8.2-8.4, 8.10 y 8.11): ¿Más o menos?, Adivina el jugador, Carrera oculta, 3×3 y Tiro Ciego. Solo servidor.
+// Partidas de los minijuegos en el servidor (Tareas 8.2-8.4, 8.10 y 8.11; modo libre desde la 8B.2): ¿Más o menos?, el
+// Radar, Carrera oculta, 3×3 y Tiro Ciego. Solo servidor.
 //
 // Viven en Supabase (`game_runs`, `backend-data/juegos.sql`), con la clave del GM (`GM_DB_SECRET`), para que cualquier
 // instancia de Vercel pueda seguir una partida empezada en otra. Cada instancia recuerda además las suyas: lo normal es
@@ -6,16 +7,16 @@
 // reenviar una jugada, o mandar dos a la vez desde dos pestañas, nunca cuenta dos veces).
 // Sin la clave, o si Supabase falla, la partida sigue en la memoria de la instancia: el juego nunca deja de funcionar.
 //
-// Con la sesión abierta (Tarea 8.6), la partida se guarda con la cuenta y cada cuenta tiene una sola por reto y día:
-// empezar otra devuelve la que ya tenía (`create` → `existing`). Solo esas puntúan en el ranking (su recibo lleva la
-// cuenta). Si Supabase no responde al crearla, la partida sigue en memoria pero sin cuenta: no puntúa (sin la base de
-// datos no se puede asegurar que sea la única).
+// Con la sesión abierta (Tarea 8.6), la partida se guarda con la cuenta. En el modo libre (Tarea 8B.2) no hay límite de
+// partidas: al acabar, su récord pasa al top (`minijuegos-server.ts`). Si Supabase no responde al crearla, la partida
+// sigue en memoria pero sin cuenta: no entra en el top (sin la base de datos no se puede comprobar).
 import { randomUUID } from "node:crypto";
 import { saveAppError } from "./app-errors";
 import { buildReport } from "./error-report";
 import { getSupabase } from "./supabase";
 
-export type RunGame = "mas-o-menos" | "adivina" | "carrera" | "3x3" | "tiro" | "reto";
+/** Las partidas del modo libre del portal (`game_runs.game`; las fotos del día, `game_days.game`). */
+export type RunGame = "libre:mas-o-menos" | "libre:tiro-ciego" | "libre:radar" | "libre:carrera-oculta" | "libre:3x3";
 
 const TIMEOUT_MS = 2_500;
 const MEMORY_MS = 24 * 3_600_000;
@@ -35,9 +36,9 @@ export async function callGameDb(name: string, args: Record<string, unknown>): P
  * deja empezar de cero). Se avisa en `app_errors` (Tarea 6.27) para que no pase días sin que nadie lo vea.
  */
 function reportMemoryOnly(game: RunGame, what: string, error: unknown) {
-  const message = `[juegos/${game}] ${what}: ${error instanceof Error ? error.message : String(error)}`;
+  const message = `[minijuegos/${game}] ${what}: ${error instanceof Error ? error.message : String(error)}`;
   console.error(message);
-  const report = buildReport({ message, path: "/api/juegos/reto" });
+  const report = buildReport({ message, path: `/api/minijuegos/${game.slice("libre:".length)}` });
   if (report) void saveAppError("web-server", report);
 }
 
@@ -55,8 +56,8 @@ type Entry<S> = { state: S; at: number; shared: boolean; user: string | null };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Almacén de las partidas de un reto. `step` = jugadas ya hechas (por defecto, las respuestas del estado; el Reto las
- * lleva dentro de la partida de su juego); `score` = lo que se guarda en sus columnas (puntos, tiempo y si ha acabado).
+ * Almacén de las partidas de un juego. `step` = jugadas ya hechas (por defecto, las respuestas del estado); `score` = lo
+ * que se guarda en sus columnas (lo que cuenta para el récord, tiempo y si ha acabado).
  */
 export function createRunStore<S extends { day: string }>(
   game: RunGame,
@@ -123,30 +124,22 @@ export function createRunStore<S extends { day: string }>(
   }
 
   return {
-    /**
-     * Guarda una partida nueva y devuelve su id. Con `user` (sesión abierta), si esa cuenta ya tenía una de este reto ese
-     * día, devuelve esa (`existing`) en lugar de crear otra.
-     */
-    async create(state: S, user: string | null = null): Promise<{ id: string; existing: boolean }> {
+    /** Guarda una partida nueva (con `user`, de esa cuenta) y devuelve su id. */
+    async create(state: S, user: string | null = null): Promise<{ id: string }> {
       const id = randomUUID();
       const key = gameSecret();
       if (key) {
         try {
-          // Sin sesión, sin `p_user`: así también vale con el `juegos.sql` de antes de la Tarea 8.6
           const saved = await callGameDb("game_run_create", { p_secret: key, p_id: id, p_game: game, p_day: state.day, p_state: state, ...(user ? { p_user: user } : {}) });
-          if (typeof saved === "string" && saved !== id && UUID.test(saved)) {
-            // La que ya tenía esa cuenta: se trae de la base de datos
-            if (await loadShared(saved)) return { id: saved, existing: true };
-            throw new Error("partida de la cuenta sin leer");
-          }
+          if (saved !== id) throw new Error("partida sin crear");
           remember(id, state, true, user);
-          return { id, existing: false };
+          return { id };
         } catch (error) {
           reportMemoryOnly(game, "partida solo en esta instancia", error);
         }
       }
       remember(id, state, false, null);
-      return { id, existing: false };
+      return { id };
     },
 
     /** La cuenta con la que se empezó la partida (tras `get` o `play`), o null si se jugó sin sesión. */

@@ -1,9 +1,10 @@
 // ¿Más o menos? (Tarea 8.2): preguntas, dificultad y partida. Puro y sin dependencias (tests con `node --test`).
 //
-// Desde la Tarea 8.17, uno de los cinco juegos del Reto: 10 preguntas contrarreloj, distintas en cada partida pero con la
-// misma dificultad para todos (el mismo orden de categorías y la misma banda de diferencia en cada posición). La solución
-// y el reloj viven en el servidor (`reto-server.ts` y `/api/juegos/reto`): el cliente recibe la cifra escondida solo al
-// responder, y volver a mandar una respuesta devuelve la que ya contó. Así no hay solución que copiar. Sin modo infinito.
+// Desde la Tarea 8B.2, en el portal de Minijuegos (`/minijuegos/mas-o-menos`) y en modo libre: preguntas contrarreloj
+// hasta el primer fallo, distintas en cada partida pero con la misma dificultad para todos (el mismo orden de categorías
+// y la misma banda de diferencia en cada posición). La solución y el reloj viven en el servidor (`mas-o-menos-store.ts`
+// y `/api/minijuegos/mas-o-menos`): el cliente recibe la cifra escondida solo al responder, y volver a mandar una
+// respuesta devuelve la que ya contó. Así no hay solución que copiar.
 //
 // Datos: salario de la temporada del GM (solo contratos `confirmed` con cifra exacta), media de 40 a 99 y promedios de
 // la temporada, todo del job diario. Nada depende del último partido: es igual en los tres niveles de spoilers.
@@ -140,7 +141,7 @@ export type Side = { id: number; name: string; teamId: number; team: TeamTag; va
 export type HiddenSide = Omit<Side, "value">;
 export type Question = { category: Category; season: string; level: Level; a: Side; b: Side };
 /** Lo que ve el cliente antes de responder: sin la cifra del segundo. */
-export type AskedQuestion = { index: number; total: number; category: Category; season: string; a: Side; b: HiddenSide };
+export type AskedQuestion = { index: number; category: Category; season: string; a: Side; b: HiddenSide };
 
 export const correctChoice = (q: Pick<Question, "a" | "b">): Choice => (q.b.value > q.a.value ? "mas" : "menos");
 
@@ -184,162 +185,173 @@ function pickQuestion(pool: Pool, slot: Slot, rng: Rng, used: ReadonlySet<number
   return null;
 }
 
-/** Preguntas de un plan. Si una categoría no da (principio de temporada), otra con la misma dificultad. */
-export function buildQuestions(pool: Pool, plan: readonly Slot[], rng: Rng): Question[] {
-  const used = new Set<number>();
-  return plan.map((slot) => {
-    for (const category of [slot.category, ...CATEGORY_ORDER.filter((c) => c !== slot.category)]) {
-      const question = pickQuestion(pool, { category, level: slot.level }, rng, used);
-      if (!question) continue;
-      used.add(question.a.id);
-      used.add(question.b.id);
-      return question;
-    }
-    throw new Error("No hay jugadores suficientes para las preguntas");
-  });
+/** Una pregunta de ese hueco. Si su categoría no da (principio de temporada), otra con la misma dificultad; null si ninguna. */
+export function questionFor(pool: Pool, slot: Slot, rng: Rng, used: ReadonlySet<number> = new Set()): Question | null {
+  for (const category of [slot.category, ...CATEGORY_ORDER.filter((c) => c !== slot.category)]) {
+    const question = pickQuestion(pool, { category, level: slot.level }, rng, used);
+    if (question) return question;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Reto del día
+// Modo libre (Tarea 8B.2): racha hasta el primer fallo
+//
+// Las preguntas las hace el servidor de una en una (`mas-o-menos-store.ts`): la que está en pantalla viaja sin la cifra
+// del segundo jugador, el reloj es el suyo y reenviar una respuesta devuelve la que contó. Igual de difícil para todos:
+// la pregunta n.º 1 de cualquier partida es de la misma categoría y la misma banda (`streakSlot`).
 
-export const DAILY_QUESTIONS = 10;
-/** 10 aciertos × 1 = 10, el tope de cada reto de las ligas (Tarea 8.14). */
-export const POINTS_PER_HIT = 1;
 /** Tiempo para cada pregunta. */
 export const ANSWER_MS = 15_000;
 /** Margen del servidor para la red: más tarde, la respuesta no cuenta. */
 export const GRACE_MS = 2_000;
 /** Lo que se enseña la cifra antes de la siguiente pregunta (su reloj empieza después). */
 export const REVEAL_MS = 1_400;
+/** Tope de una racha: así la partida guardada nunca crece sin fin (nadie llega). */
+export const MAX_STREAK = 250;
+/** Preguntas fáciles y medias del principio: después, todas difíciles. */
+export const EASY_QUESTIONS = 3;
+export const MEDIUM_UNTIL = 10;
 
-// Las cinco categorías repartidas igual para todos (tres de salarios y tres de media por cada diez)
-const DAILY_ROTATION: readonly Category[] = ["salario", "media", "puntos", "salario", "rebotes", "media", "asistencias", "salario", "puntos", "media"];
+// Las cinco categorías repartidas igual en cada tanda de diez (tres de salarios y tres de media)
+const ROTATION: readonly Category[] = ["salario", "media", "puntos", "salario", "rebotes", "media", "asistencias", "salario", "puntos", "media"];
 
-/** Igual para todos: tres fáciles, cuatro medias y tres difíciles, con las categorías en el mismo orden. */
-export const DAILY_PLAN: readonly Slot[] = Array.from({ length: DAILY_QUESTIONS }, (_, i) => ({
-  category: DAILY_ROTATION[i % DAILY_ROTATION.length],
-  level: i < 3 ? "facil" : i < 7 ? "media" : "dificil",
-}));
+/** La pregunta `index` de cualquier racha: 3 fáciles, 7 medias y después difíciles, con las categorías en el mismo orden. */
+export function streakSlot(index: number): Slot {
+  return {
+    category: ROTATION[index % ROTATION.length],
+    level: index < EASY_QUESTIONS ? "facil" : index < MEDIUM_UNTIL ? "media" : "dificil",
+  };
+}
+
+/** La pregunta `index` de una racha, sin repetir jugadores de la partida mientras queden; null si no hay con quién. */
+export const streakQuestion = (pool: Pool, index: number, used: ReadonlySet<number>, rng: Rng): Question | null => questionFor(pool, streakSlot(index), rng, used);
 
 export type Answer = {
   choice: Choice | null;
   hit: boolean;
   /** Llegó fuera de tiempo (cuenta como fallo). */
   late: boolean;
-  /** Lo que tardó, medido en el servidor y como mucho `ANSWER_MS` (desempate del campeón, Tarea 8.6). */
+  /** Lo que tardó, medido en el servidor y como mucho `ANSWER_MS`. */
   ms: number;
 };
 
-export type RunState = {
-  v: 1;
-  /** Día del reto en que empezó: cuenta para ese día aunque acabe después de las 7:00. */
+/** La partida en el servidor (nunca sale tal cual). */
+export type StreakRun = {
+  v: 2;
+  /** Día del portal en que empezó (lo pide la tabla de partidas). */
   day: string;
-  questions: Question[];
   answers: Answer[];
+  /** La pregunta en pantalla, con su solución; null al acabar. */
+  current: Question | null;
+  /** La última contestada (para devolver lo que contó si se reenvía la respuesta). */
+  last: Question | null;
   /** Cuándo empezó a correr el reloj de la pregunta en curso (hora del servidor). */
   askedAt: number;
+  /** Los jugadores que ya han salido. */
+  used: number[];
 };
 
-export type RunSummary = { points: number; hits: number; total: number; ms: number; rows: string[]; /** Lo añade la API (Tarea 8.5, `game-receipt.ts`): para pasar el resultado a la cuenta. */ receipt?: string };
+/** Lo que se ve de la última pregunta contestada. */
+export type Reveal = { index: number; choice: Choice | null; hit: boolean; late: boolean; value: number; correct: Choice };
 
-export type AnswerOutcome = {
-  index: number;
-  choice: Choice | null;
-  hit: boolean;
-  late: boolean;
-  /** La cifra del segundo jugador, ya contestada. */
-  value: number;
-  correct: Choice;
-  /** Aciertos hasta aquí. */
+/** Lo que ve el cliente: la pregunta (sin la cifra del segundo), la racha y la última contestada. */
+export type StreakView = {
+  day: string;
+  question: AskedQuestion | null;
+  /** Aciertos seguidos: el récord de la partida. */
   hits: number;
-  next: AskedQuestion | null;
-  summary: RunSummary | null;
+  answered: number;
+  last: Reveal | null;
+  finished: boolean;
+  /** Al acabar, lo que tardó en todas (medido en el servidor). */
+  ms: number | null;
 };
 
-export const newRun = (questions: Question[], day: string, now: number): RunState => ({ v: 1, day, questions, answers: [], askedAt: now });
+const idsOf = (q: Question) => [q.a.id, q.b.id];
 
-export const isFinished = (state: RunState) => state.answers.length >= state.questions.length;
+export const newStreak = (first: Question, day: string, now: number): StreakRun => ({
+  v: 2,
+  day,
+  answers: [],
+  current: first,
+  last: null,
+  askedAt: now,
+  used: idsOf(first),
+});
 
-function asked(state: RunState, index: number): AskedQuestion | null {
-  const q = state.questions[index];
-  if (!q) return null;
+export const isFinished = (run: StreakRun): boolean => run.current === null;
+
+/** Aciertos seguidos (en una racha, todos menos el fallo que la acaba). */
+export const hitsOf = (run: StreakRun): number => run.answers.filter((a) => a.hit).length;
+
+function asked(q: Question, index: number): AskedQuestion {
   const b: HiddenSide = { id: q.b.id, name: q.b.name, teamId: q.b.teamId, team: q.b.team };
-  return { index, total: state.questions.length, category: q.category, season: q.season, a: q.a, b };
+  return { index, category: q.category, season: q.season, a: q.a, b };
 }
 
-/** La pregunta que toca, sin la solución; null si ya acabó. */
-export const currentQuestion = (state: RunState): AskedQuestion | null => (isFinished(state) ? null : asked(state, state.answers.length));
-
-const ROW_LENGTH = 10;
-
-/** Marcas para compartir (🟩/🟥) en filas de diez. */
-export function answerRows(answers: readonly Pick<Answer, "hit">[]): string[] {
-  const marks = answers.map((a) => (a.hit ? "o" : "x")).join("");
-  const rows: string[] = [];
-  for (let i = 0; i < marks.length; i += ROW_LENGTH) rows.push(marks.slice(i, i + ROW_LENGTH));
-  return rows;
-}
-
-export function runSummary(state: RunState): RunSummary {
-  const hits = state.answers.filter((a) => a.hit).length;
+export function viewStreak(run: StreakRun): StreakView {
+  const answered = run.answers.length;
+  const answer = run.answers[answered - 1];
+  const finished = isFinished(run);
   return {
-    points: hits * POINTS_PER_HIT,
-    hits,
-    total: state.questions.length,
-    ms: state.answers.reduce((sum, a) => sum + a.ms, 0),
-    rows: answerRows(state.answers),
-  };
-}
-
-function outcomeOf(state: RunState, index: number): AnswerOutcome {
-  const answer = state.answers[index];
-  const q = state.questions[index];
-  return {
-    index,
-    choice: answer.choice,
-    hit: answer.hit,
-    late: answer.late,
-    value: q.b.value,
-    correct: correctChoice(q),
-    hits: state.answers.slice(0, index + 1).filter((a) => a.hit).length,
-    next: asked(state, index + 1),
-    summary: isFinished(state) ? runSummary(state) : null,
+    day: run.day,
+    question: run.current ? asked(run.current, answered) : null,
+    hits: hitsOf(run),
+    answered,
+    last:
+      answer && run.last
+        ? { index: answered - 1, choice: answer.choice, hit: answer.hit, late: answer.late, value: run.last.b.value, correct: correctChoice(run.last) }
+        : null,
+    finished,
+    ms: finished ? run.answers.reduce((sum, a) => sum + a.ms, 0) : null,
   };
 }
 
 /**
- * Responde la pregunta `index` (choice null = se acabó el tiempo en el cliente). Lo decide todo el servidor con su
- * hora: fuera de tiempo es fallo. Una pregunta ya contestada devuelve lo que contó (`changed` false): ni reintentar
- * ni cambiar la respuesta. null si `index` aún no ha llegado.
+ * Responde la pregunta `index` (choice null = se acabó el tiempo en el cliente). Lo decide el servidor con su hora: fuera
+ * de tiempo es fallo, y un fallo acaba la racha. `next` = la pregunta siguiente, que el servidor prepara antes (solo se
+ * usa si acierta; null = ya no hay con quién: se acaba como acierto). Una pregunta ya contestada devuelve lo que hay
+ * (`changed` false): ni reintentar ni cambiar la respuesta. null si `index` aún no ha llegado.
  */
-export function answerRun(state: RunState, index: number, choice: Choice | null, now: number): { state: RunState; outcome: AnswerOutcome; changed: boolean } | null {
+export function answerStreak(
+  run: StreakRun,
+  index: number,
+  choice: Choice | null,
+  now: number,
+  next: Question | null
+): { state: StreakRun; outcome: StreakView; changed: boolean } | null {
   if (!Number.isInteger(index) || index < 0) return null;
-  if (index < state.answers.length) return { state, outcome: outcomeOf(state, index), changed: false };
-  if (index !== state.answers.length || isFinished(state)) return null;
+  if (index < run.answers.length) return { state: run, outcome: viewStreak(run), changed: false };
+  const q = run.current;
+  if (index !== run.answers.length || !q) return null;
 
-  const elapsed = Math.max(0, now - state.askedAt);
+  const elapsed = Math.max(0, now - run.askedAt);
   const late = elapsed > ANSWER_MS + GRACE_MS;
-  const hit = !late && choice !== null && choice === correctChoice(state.questions[index]);
-  const answer: Answer = { choice, hit, late, ms: Math.min(elapsed, ANSWER_MS) };
-  const next: RunState = { ...state, answers: [...state.answers, answer], askedAt: now + REVEAL_MS };
-  return { state: next, outcome: outcomeOf(next, index), changed: true };
+  const hit = !late && choice !== null && choice === correctChoice(q);
+  const answers = [...run.answers, { choice, hit, late, ms: Math.min(elapsed, ANSWER_MS) }];
+  const goOn = hit && next !== null && answers.length < MAX_STREAK;
+  const state: StreakRun = {
+    ...run,
+    answers,
+    last: q,
+    current: goOn ? next : null,
+    askedAt: now + REVEAL_MS,
+    used: goOn ? [...run.used, ...idsOf(next)] : run.used,
+  };
+  return { state, outcome: viewStreak(state), changed: true };
 }
 
 /**
- * Seguir una partida que se cortó (Tarea 8.6: con sesión, volver a empezar devuelve la de la cuenta). La pregunta que ya
- * estaba en pantalla cuenta como fallo: así nadie puede verla, salir, buscar la cifra y volver con el reloj a cero. La
- * siguiente empieza con su reloj entero. Si aún no se veía (pausa entre preguntas) o ya acabó, no cambia nada.
+ * Seguir una partida que se cortó (recargar, cerrar la app): la pregunta que ya estaba en pantalla cuenta como fallo y
+ * acaba la racha. Así nadie puede verla, salir, buscar la cifra y volver con el reloj a cero. Si aún no se veía (pausa
+ * entre preguntas) o ya acabó, no cambia nada.
  */
-export function resumeRun(state: RunState, now: number): { state: RunState; changed: boolean } {
-  if (isFinished(state) || now <= state.askedAt) return { state, changed: false };
-  const answered = answerRun(state, state.answers.length, null, now);
-  if (!answered) return { state, changed: false };
-  // La siguiente, ya: sin la pausa de enseñar la cifra (no se enseña)
-  return { state: { ...answered.state, askedAt: now }, changed: true };
+export function resumeStreak(run: StreakRun, now: number): { state: StreakRun; changed: boolean } {
+  if (isFinished(run) || now <= run.askedAt) return { state: run, changed: false };
+  const result = answerStreak(run, run.answers.length, null, now, null);
+  return result ? { state: result.state, changed: true } : { state: run, changed: false };
 }
-
-/** Aciertos hasta ahora. */
-export const hitsOf = (state: RunState): number => state.answers.filter((a) => a.hit).length;
 
 export const parseChoice = (value: unknown): Choice | null | undefined =>
   value === "mas" || value === "menos" ? value : value === null ? null : undefined;
@@ -349,18 +361,25 @@ const isSide = (s: unknown): s is Side => {
   return !!side && Number.isInteger(side.id) && typeof side.name === "string" && Number.isInteger(side.teamId) && typeof side.value === "number" && !!side.team;
 };
 
+const isQuestion = (q: unknown): q is Question => {
+  const x = q as Question | null;
+  return !!x && CATEGORY_ORDER.includes(x.category) && isSide(x.a) && isSide(x.b);
+};
+
 /** Lo que vuelve de la base de datos, sin fiarse de la forma. */
-export function isRunState(value: unknown): value is RunState {
-  const state = value as RunState | null;
+export function isStreakRun(value: unknown): value is StreakRun {
+  const run = value as StreakRun | null;
   return (
-    !!state &&
-    state.v === 1 &&
-    typeof state.day === "string" &&
-    typeof state.askedAt === "number" &&
-    Array.isArray(state.questions) &&
-    state.questions.length > 0 &&
-    state.questions.every((q) => CATEGORY_ORDER.includes(q?.category) && isSide(q.a) && isSide(q.b)) &&
-    Array.isArray(state.answers) &&
-    state.answers.length <= state.questions.length
+    !!run &&
+    run.v === 2 &&
+    typeof run.day === "string" &&
+    typeof run.askedAt === "number" &&
+    Array.isArray(run.answers) &&
+    run.answers.length <= MAX_STREAK &&
+    run.answers.every((a) => !!a && typeof a.hit === "boolean" && typeof a.ms === "number") &&
+    (run.current === null || isQuestion(run.current)) &&
+    (run.last === null || isQuestion(run.last)) &&
+    Array.isArray(run.used) &&
+    run.used.every((id) => Number.isInteger(id))
   );
 }

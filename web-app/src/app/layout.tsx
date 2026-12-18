@@ -4,16 +4,10 @@ import { Barlow_Condensed, Geist, Geist_Mono } from "next/font/google";
 import { AccountSync } from "@/components/account/AccountSync";
 import { AppAnalytics } from "@/components/layout/AppAnalytics";
 import { ErrorReporter } from "@/components/layout/ErrorReporter";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { BottomNav } from "@/components/layout/BottomNav";
 import { NativeBackButton } from "@/components/layout/NativeBackButton";
 import { PushSync } from "@/components/push/PushSync";
 import { SharedNavListener } from "@/components/layout/SharedLink";
 import { ServiceWorkerRegistrar } from "@/components/layout/ServiceWorkerRegistrar";
-import { SiteFooter } from "@/components/layout/SiteFooter";
-import { SpoilerModeSelector } from "@/components/layout/SpoilerModeSelector";
-import { Wordmark } from "@/components/layout/Wordmark";
-import { SearchProvider, SearchTrigger } from "@/components/search/SearchCommand";
 import { SpoilerProvider } from "@/context/SpoilerContext";
 import { BRAND } from "@/lib/brand";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
@@ -59,28 +53,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${barlowCondensed.variable} dark h-full antialiased`}
     >
       <body className="min-h-full bg-slate-950 text-slate-100">
-        <SpoilerProvider>
-          <SearchProvider>
-            <Sidebar />
-            <div className="flex min-h-screen flex-col pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0 md:pl-60">
-              {/* Barra superior móvil: el selector de spoilers siempre a un toque */}
-              {/* Opaca: con transparencia, lo que pasa por debajo se ve cortado a media letra (Tarea 6.20) */}
-              <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950 pt-[env(safe-area-inset-top)] md:hidden">
-                <div className="flex h-14 items-center justify-between gap-3 px-4">
-                  <Wordmark />
-
-                  <div className="flex items-center gap-1">
-                    <SearchTrigger variant="icon" />
-                    <SpoilerModeSelector />
-                  </div>
-                </div>
-              </header>
-              <main className="flex-1 p-4 md:p-8">{children}</main>
-              <SiteFooter />
-            </div>
-            <BottomNav />
-          </SearchProvider>
-        </SpoilerProvider>
+        {/* Tarea 8B.1: la app (grupo `(app)`, con su marco) y el portal de Minijuegos comparten esta raíz: sin recargas al
+            pasar de uno a otro. El nivel de spoilers vive aquí y sigue arrancando en el 1. */}
+        <SpoilerProvider>{children}</SpoilerProvider>
         <ServiceWorkerRegistrar />
         <NativeBackButton />
         {/* usePathname es dato de URL: en rutas dinámicas debe ir dentro de <Suspense> */}

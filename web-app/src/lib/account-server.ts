@@ -2,16 +2,13 @@
 //
 // La base de datos se fía de lo que le diga la web (con la clave del GM): por eso aquí se comprueba siempre el token de
 // la sesión con Supabase Auth antes de pasar el id del usuario, y los resultados solo llegan con recibo válido.
-import { accountFromRow, resultsFromRows, type AccountView } from "./account";
+import { accountFromRow, countsForRanking, resultsFromRows, type AccountView } from "./account";
 import { isPhotoId, REPORTS_TO_REMOVE, sniffPhoto, type PhotoMime } from "./avatars";
-import { puntosOf, retoSeason, RETO_ID } from "./reto";
 import { verifyReceipt, receiptKey, type Receipt } from "./game-receipt";
 import { callGameDb, gameSecret } from "./game-runs";
 import { parseFavorites, type Favorites } from "./favorites";
 import { entriesFromRows, type PassportChange, type PassportEntry } from "./pasaporte";
 import { challengeDay, type ChallengeResult } from "./games";
-import { keepLigaPrizes, keepStreakPrizes } from "./prizes-server";
-import { countsForRanking } from "./ranking";
 import { getSupabase } from "./supabase";
 
 /** Sin la clave del GM (en local) no hay cuentas: la web lo dice y todo sigue funcionando sin ellas. */
@@ -45,33 +42,9 @@ export async function playingUser(request: Request): Promise<string | null> {
 const db = (name: string, args: Record<string, unknown>) => callGameDb(name, { p_secret: gameSecret(), ...args });
 
 export async function getAccount(user: string): Promise<AccountView | null> {
-  const row = await db("account_get", { p_user: user });
-  const account = accountFromRow(row);
-  if (account) {
-    await keepPoints(user, account.results, row as { elo?: unknown; elo_season?: unknown });
-    // Tarea 8.7: la Constancia, con la misma racha que ve el usuario; Tarea 8.15: la cancha y los puntos de cada temporada
-    await keepStreakPrizes(user, account.results, challengeDay(Date.now()));
-    await keepLigaPrizes(user, account.results);
-  }
-  return account;
-}
-
-/**
- * Los puntos del Reto de la cuenta (Tarea 8.13) los calcula el servidor con sus propios resultados, igual que el
- * dispositivo (`puntosOf`), y los guarda con la temporada de su último Reto: con ellos se ordena el ranking general y se
- * enseña la liga de cada uno. Van en `accounts.elo` (la columna de cuando era un ELO). Nunca hace fallar la petición: si no
- * se guardan, se guardan la próxima vez.
- */
-async function keepPoints(user: string, results: readonly ChallengeResult[], stored?: { elo?: unknown; elo_season?: unknown }) {
-  const { points } = puntosOf(results);
-  const last = results.reduce((max, r) => (r.game === RETO_ID && r.day > max ? r.day : max), "");
-  const season = last ? retoSeason(last) : null;
-  if (stored && stored.elo === points && (stored.elo_season ?? null) === season) return;
-  try {
-    await db("account_set_elo", { p_user: user, p_elo: points, p_season: season });
-  } catch (error) {
-    console.error("[cuenta] puntos sin guardar:", error instanceof Error ? error.message : error);
-  }
+  // Tarea 8B.1: con el Reto fuera de la app, ya no se guardan los puntos del ranking (`accounts.elo`) ni se dan la
+  // Constancia, la Cancha y los puntos de cada temporada. Lo que ya estaba se queda en la base de datos.
+  return accountFromRow(await db("account_get", { p_user: user }));
 }
 
 export async function createAccount(user: string, alias: string, key: string): Promise<"ok" | "taken" | "exists"> {
@@ -114,13 +87,7 @@ export async function claimResults(user: string, tokens: readonly unknown[], now
     run_id: r.run,
     ranked: countsForRanking({ receiptUser: r.user, user, day: r.day, at: now }),
   }));
-  const results = resultsFromRows(await db("account_claim", { p_user: user, p_results: rows }));
-  if (rows.length > 0) {
-    await keepPoints(user, results);
-    await keepStreakPrizes(user, results, challengeDay(now));
-    await keepLigaPrizes(user, results);
-  }
-  return results;
+  return resultsFromRows(await db("account_claim", { p_user: user, p_results: rows }));
 }
 
 /** Guarda los favoritos si son más recientes que los de la cuenta; devuelve los que valen. */

@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import { BRAND } from "./brand.ts";
 import { formatDayMonth, formatGameTime, formatWeekday, gameDayOf, madridDayIfDifferent } from "./game-day.ts";
+import { minigamePath, readyGames } from "./minijuegos.ts";
 import { playerPath, teamPath } from "./routes.ts";
 
 export const SITE_URL = "https://hoopmeter.com";
@@ -175,10 +176,8 @@ export const STATIC_PAGES: readonly (Omit<SitemapEntry, "lastModified"> & { upda
   { url: "/players", changeFrequency: "daily", priority: 0.7, updates: "daily" },
   { url: "/gm-simulator", changeFrequency: "daily", priority: 0.7, updates: "daily" },
   { url: "/compare", changeFrequency: "weekly", priority: 0.6 },
-  { url: "/juegos", changeFrequency: "daily", priority: 0.6 },
-  { url: "/juegos/reto", changeFrequency: "daily", priority: 0.5 },
-  { url: "/juegos/ranking", changeFrequency: "daily", priority: 0.4 },
-  { url: "/juegos/ligas", changeFrequency: "weekly", priority: 0.3 },
+  { url: "/minijuegos", changeFrequency: "weekly", priority: 0.6 },
+  ...readyGames().map((g) => ({ url: minigamePath(g.id), changeFrequency: "weekly" as const, priority: 0.5 })),
   { url: "/avisos", changeFrequency: "weekly", priority: 0.4 },
   { url: "/acerca", changeFrequency: "weekly", priority: 0.3 },
   { url: "/privacidad", changeFrequency: "weekly", priority: 0.2, updates: "legal" },

@@ -3,10 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronRight, Eye, UserRound, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, UserRound, X } from "lucide-react";
 import { PureScoreBadge } from "@/components/games/PureScoreBadge";
-import { ArcadeHeader, ArcadeSectionTitle } from "@/components/juegos/arcade/ArcadeHeader";
-import { arcadePanel } from "@/components/juegos/arcade/ui";
 import { BadgeCards } from "@/components/pasaporte/BadgeCards";
 import { BadgeMedal } from "@/components/pasaporte/BadgeMedal";
 import { PassportCardExport } from "@/components/share/PassportShareCard";
@@ -35,8 +33,8 @@ import { cn } from "@/lib/utils";
  * Pasaporte (Tarea 8.12): los partidos que has visto esta temporada con tu nota, los sellos de las 30 franquicias, las
  * insignias y el resumen para compartir. Todo es del dispositivo (y de tu cuenta): el HTML es el mismo para todos y lo
  * tuyo se pinta al hidratar. En Nivel 1 no hay ninguna nota de Hoopmeter; en Nivel 2 o 3, la de cada partido junto a la
- * tuya y "Testigo" (9,5+) para los vistos que la tengan. Rediseño arcade: paneles tipo carta y las insignias como cartas
- * coleccionables (`BadgeCards`).
+ * tuya y "Testigo" (9,5+) para los vistos que la tengan. Tarea 8B.1: deja Juegos y pasa a la cuenta (`/cuenta/pasaporte`)
+ * con el grafismo de la app; las insignias siguen siendo cartas coleccionables (`BadgeCards`).
  */
 export function PassportScreen({ teams }: { teams: StampTeam[] }) {
   const passport = usePassport();
@@ -63,19 +61,25 @@ export function PassportScreen({ teams }: { teams: StampTeam[] }) {
 
   return (
     <>
-      <ArcadeHeader
-        back={{ href: "/juegos", label: "Juegos" }}
-        kicker={season ? `Temporada ${season}` : <>&nbsp;</>}
-        title="Pasaporte"
-        aside={
-          summary && summary.seen > 0 ? (
-            <PassportCardExport summary={summary} badges={badgesOf(seen ?? [])} stamps={stampsOf(seen ?? [], teams)} withScores={scores !== null} />
-          ) : undefined
-        }
-      />
+      <header className="flex items-end justify-between gap-3 border-b border-slate-800 px-4 pb-3 pt-4 md:px-8 md:pb-5 md:pt-8">
+        <div className="min-w-0">
+          <Link
+            href="/cuenta"
+            className="-ml-1 mb-1 inline-flex items-center gap-0.5 py-1 font-display text-sm font-bold uppercase tracking-wide text-slate-400 transition-colors hover:text-white"
+          >
+            <ChevronLeft aria-hidden className="size-4 text-orange-500" />
+            Tu cuenta
+          </Link>
+          <p className="min-h-[1lh] font-display text-xs font-semibold uppercase tracking-[0.3em] text-orange-400">{season ? `Temporada ${season}` : ""}</p>
+          <h1 className="font-display text-4xl font-extrabold uppercase leading-tight text-white md:text-6xl">Pasaporte</h1>
+        </div>
+        {summary && summary.seen > 0 && (
+          <PassportCardExport summary={summary} badges={badgesOf(seen ?? [])} stamps={stampsOf(seen ?? [], teams)} withScores={scores !== null} />
+        )}
+      </header>
 
       {seasons.length > 1 && (
-        <nav aria-label="Temporada" className="flex gap-2 overflow-x-auto px-3 pb-2 md:px-6">
+        <nav aria-label="Temporada" className="flex gap-1 overflow-x-auto border-b border-slate-800 px-2 md:px-6">
           {seasons.map((s) => (
             <button
               key={s}
@@ -83,18 +87,19 @@ export function PassportScreen({ teams }: { teams: StampTeam[] }) {
               aria-pressed={s === season}
               onClick={() => setChosen(s)}
               className={cn(
-                "h-9 shrink-0 rounded-full border-2 px-3.5 font-display text-sm font-extrabold uppercase tracking-wider transition-colors",
-                s === season ? "border-amber-300/70 bg-amber-400/20 text-amber-200" : "border-white/10 bg-slate-950/60 text-slate-300 hover:text-white"
+                "relative h-11 shrink-0 px-3 font-display text-base font-bold uppercase tracking-wide transition-colors",
+                s === season ? "text-white" : "text-slate-400 hover:text-white"
               )}
             >
               {s}
+              <span aria-hidden className={cn("absolute inset-x-2 bottom-0 h-[3px] bg-orange-500", s === season ? "opacity-100" : "opacity-0")} />
             </button>
           ))}
         </nav>
       )}
 
       {fresh.length > 0 && (
-        <div role="status" className={cn(arcadePanel({ tone: "gold", shape: "tight" }), "mx-3 mb-1 flex items-center gap-3 px-3 py-3 md:mx-6")}>
+        <div role="status" className="flex items-center gap-3 border-b border-slate-800 bg-amber-400/10 px-4 py-3 md:px-8">
           <BadgeMedal id="testigo" earned className="size-12" />
           <p className="min-w-0 flex-1 text-sm text-slate-300">
             <strong className="block font-display text-base font-bold uppercase tracking-wide text-amber-300">
@@ -144,11 +149,14 @@ function SummaryStrip({ summary, withScores }: { summary: ReturnType<typeof seas
     { label: "Insignias", value: summary ? `${summary.badges}/${BADGES.length}` : null, extra: null },
   ];
   return (
-    <section aria-label="Tu temporada" className="grid grid-cols-2 gap-2 px-3 pt-2 sm:grid-cols-4 md:px-6">
-      {cells.map((cell) => (
-        <div key={cell.label} className={cn(arcadePanel({ tone: "royal", shape: "tight" }), "px-3 py-2.5 md:px-4 md:py-3")}>
-          <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-sky-200">{cell.label}</p>
-          <p className={cn("font-display text-4xl font-extrabold leading-none tabular-nums md:text-5xl", cell.value === null ? "text-transparent" : "arcade-gold-text")}>
+    <section aria-label="Tu temporada" className="grid grid-cols-2 border-b border-slate-800 sm:grid-cols-4">
+      {cells.map((cell, i) => (
+        <div
+          key={cell.label}
+          className={cn("border-slate-800 px-4 py-3 md:px-8 md:py-4", i % 2 === 1 && "border-l", i >= 2 && "border-t sm:border-t-0", i === 2 && "sm:border-l")}
+        >
+          <p className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-300">{cell.label}</p>
+          <p className={cn("font-display text-4xl font-extrabold leading-none tabular-nums md:text-5xl", cell.value === null ? "text-transparent" : "text-white")}>
             {cell.value ?? "0"}
           </p>
           <p className="mt-1 min-h-[1lh] text-xs text-slate-300">{cell.extra ?? ""}</p>
@@ -160,7 +168,7 @@ function SummaryStrip({ summary, withScores }: { summary: ReturnType<typeof seas
 
 function EmptyPassport() {
   return (
-    <section className={cn(arcadePanel({ tone: "slate" }), "mx-3 mt-3 flex items-center gap-4 px-4 py-5 md:mx-6")}>
+    <section className="flex items-center gap-4 border-b border-slate-800 px-4 py-5 md:px-8">
       <BadgeMedal id="primer-sello" earned={false} className="size-16" />
       <div className="min-w-0 flex-1">
         <p className="font-display text-xl font-bold uppercase text-white">Tu pasaporte está vacío</p>
@@ -194,7 +202,7 @@ function StampsSection({ stamps }: { stamps: Stamp[] | null }) {
       {stamps === null ? (
         <div aria-hidden className="h-[34rem] md:h-80" />
       ) : (
-        <div className={cn(arcadePanel({ tone: "slate" }), "mx-3 grid gap-x-10 gap-y-5 px-3 py-4 md:mx-6 md:grid-cols-2 md:px-5")}>
+        <div className="grid gap-x-10 gap-y-5 border-b border-slate-800 px-4 pb-5 pt-1 md:grid-cols-2 md:px-8">
           {groups.map(({ label, list }) => (
             <div key={label}>
               <p className="mb-2 font-display text-xs font-bold uppercase tracking-[0.25em] text-slate-300">Conferencia {label}</p>
@@ -267,16 +275,16 @@ function Diary({ seen, byId, scores }: { seen: PassportEntry[]; byId: ReadonlyMa
   return (
     <section aria-labelledby="diario">
       <SectionTitle id="diario" title="Tus partidos" detail={scores ? "Tú y Hoopmeter" : "Tu nota"} />
-      <ol className={cn(arcadePanel({ tone: "slate" }), "mx-3 md:mx-6")}>
+      <ol className="border-y border-slate-800">
         {seen.map((entry) => {
           const away = byId.get(entry.away);
           const home = byId.get(entry.home);
           const score = scores?.get(entry.id);
           return (
-            <li key={entry.id} className="border-t border-white/5 first:border-t-0">
+            <li key={entry.id} className="border-t border-slate-800 first:border-t-0">
               <Link
                 href={`/games/${entry.id}`}
-                className="flex items-center gap-3 px-3 py-2.5 outline-none transition-colors hover:bg-white/5 focus-visible:bg-white/10 md:gap-5 md:px-5"
+                className="flex items-center gap-3 px-4 py-2.5 outline-none transition-colors hover:bg-slate-900 focus-visible:bg-slate-900 md:gap-5 md:px-8"
               >
                 <span className="w-11 shrink-0 font-display uppercase leading-none">
                   <span className="block text-[11px] font-semibold tracking-wider text-slate-500">{formatWeekday(entry.day)}</span>
@@ -312,9 +320,12 @@ function Diary({ seen, byId, scores }: { seen: PassportEntry[]; byId: ReadonlyMa
 
 function SectionTitle({ id, title, detail }: { id: string; title: string; detail: string | null }) {
   return (
-    <ArcadeSectionTitle id={id} detail={detail ?? ""}>
-      {title}
-    </ArcadeSectionTitle>
+    <div className="flex items-baseline justify-between gap-3 px-4 pb-3 pt-5 md:px-8">
+      <h2 id={id} className="font-display text-xs font-semibold uppercase tracking-[0.25em] text-slate-300">
+        {title}
+      </h2>
+      <p className="min-h-[1lh] font-display text-sm font-bold uppercase tracking-wide text-slate-400">{detail ?? ""}</p>
+    </div>
   );
 }
 
@@ -332,8 +343,8 @@ function AccountLine() {
           : "Entra con tu cuenta para no perderlo al cambiar de móvil";
   return (
     <Link
-      href="/cuenta?volver=/juegos/pasaporte"
-      className="mx-3 mt-6 flex min-h-12 items-center gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-3 text-sm text-slate-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] outline-none transition-colors hover:border-white/20 hover:bg-slate-900/70 focus-visible:ring-2 focus-visible:ring-orange-400 md:mx-6 md:px-4"
+      href="/cuenta"
+      className="mt-6 flex min-h-12 items-center gap-2 border-y border-slate-800 px-4 py-3 text-sm text-slate-400 outline-none transition-colors hover:bg-slate-900 focus-visible:bg-slate-900 md:px-8"
     >
       {ready ? <UserRound aria-hidden className="size-4 shrink-0 text-orange-400" /> : <Eye aria-hidden className="size-4 shrink-0 text-slate-500" />}
       {text ? <span className="min-w-0 flex-1 truncate">{text}</span> : <span aria-hidden className="h-4 flex-1 animate-pulse bg-slate-900/70" />}

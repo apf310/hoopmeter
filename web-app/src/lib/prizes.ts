@@ -10,13 +10,16 @@
 //   Fundador   lanzamiento las 500 primeras cuentas, numeradas por orden de alta
 //   Constancia racha      30 y 100 días seguidos, una vez por temporada cada una
 //
+// Tarea 8B.1: el Reto deja la app (portal de Minijuegos, en modo libre) y con él dejan de repartirse la Espiral, la
+// Cancha y la Constancia. Solo sigue Fundador (va con las cuentas); todo lo ganado se sigue viendo en la cuenta.
+//
 // La Espiral pueden ganarla las cuentas con una semana o más al cierre de la temporada (si el primero no la tiene, pasa
 // al siguiente). Desde la Porra (Tarea 8.8), cada periodo se reparte 48 h después de cerrar: para entonces
 // ya ha empezado la jornada siguiente y nada destripa la Porra de una noche. Por eso las piezas se ven igual en los
 // tres niveles de spoilers.
-import { formatPoints, isLigaId, LIGAS, ligaIndexOf, ligaWithId, puntosOf, retoSeason, type Liga, type RetoResult } from "./reto.ts";
+import { formatPoints, isLigaId, LIGAS, ligaWithId, type Liga } from "./ligas.ts";
 import { addDays } from "./game-day.ts";
-import { CHALLENGES, streakOf, type ChallengeResult } from "./games.ts";
+import { CHALLENGES } from "./games.ts";
 
 export type PieceId = "parque" | "espiral" | "cancha" | "fundador" | "constancia";
 
@@ -43,15 +46,16 @@ export const PIECES: Readonly<Record<PieceId, PieceInfo>> = {
 
 /** Las piezas en el orden en que se explican. */
 export const PIECE_IDS = Object.keys(PIECES) as PieceId[];
-/** Las que aún se reparten (Tarea 8.18: el Parqué era de las ligas privadas). */
-export const AWARDED_PIECES: readonly PieceId[] = PIECE_IDS.filter((id) => id !== "parque");
+/**
+ * Las que aún se reparten. Tarea 8.18: fuera el Parqué (era de las ligas privadas); Tarea 8B.1: fuera la Espiral, la
+ * Cancha y la Constancia (eran del Reto, que dejó la app con el portal de Minijuegos). Las ganadas se siguen viendo.
+ */
+export const AWARDED_PIECES: readonly PieceId[] = ["fundador"];
 export const isPieceId = (value: unknown): value is PieceId => typeof value === "string" && value in PIECES;
 
 /** La Espiral (y antes el Parqué): pueden ganarla las cuentas con una semana o más al cierre del periodo. */
 export const MIN_ACCOUNT_DAYS = 7;
 export const FOUNDERS = 500;
-export const STREAK_TARGETS = [30, 100] as const;
-export type StreakTarget = (typeof STREAK_TARGETS)[number];
 
 /** Lo más que se saca en un día: el Reto (20) o los 2 retos de una liga (10 cada uno). La escala de las tablas del Parqué y la cinta de la Espiral. */
 export const DAY_MAX = 20;
@@ -316,86 +320,4 @@ export function pieceFacts(p: Piece): string[] {
       ];
     }
   }
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Constancia: la da el servidor al ver la racha de la cuenta (la misma que ve el usuario: `streakOf`)
-
-/** Los días de la racha actual, del primero a hoy (o ayer): los jugados y los que salvó un escudo. */
-export function streakSpan(playedDays: Iterable<string>, today: string): string[] {
-  const played = new Set([...playedDays].filter((d) => DAY.test(d) && d <= today));
-  const streak = streakOf(played, today);
-  if (streak.days === 0) return [];
-  const saved = new Set(streak.saved);
-  const span: string[] = [];
-  let count = 0;
-  for (let day = played.has(today) ? today : addDays(today, -1); count < streak.days; day = addDays(day, -1)) {
-    if (played.has(day)) count += 1;
-    else if (!saved.has(day)) break;
-    span.push(day);
-  }
-  return span.reverse();
-}
-
-export type StreakPrize = { target: StreakTarget; season: number; data: { from: string; days: number[] } };
-
-/**
- * Las Constancias que da la racha actual: para cada objetivo alcanzado, sus días hasta el que lo cumplió (cuántos retos
- * se jugaron cada uno; 0 = lo salvó un escudo) y la temporada de ese día (una por temporada de cada).
- */
-export function streakPrizes(results: readonly Pick<ChallengeResult, "day" | "game">[], today: string): StreakPrize[] {
-  const games = new Map<string, Set<string>>();
-  for (const r of results) {
-    if (!DAY.test(r.day) || r.day > today) continue;
-    games.set(r.day, (games.get(r.day) ?? new Set()).add(r.game));
-  }
-  const span = streakSpan(games.keys(), today);
-  const out: StreakPrize[] = [];
-  for (const target of STREAK_TARGETS) {
-    let count = 0;
-    for (const [i, day] of span.entries()) {
-      if (games.has(day)) count += 1;
-      if (count === target) {
-        const days = span.slice(0, i + 1);
-        out.push({ target, season: retoSeason(day), data: { from: days[0], days: days.map((d) => games.get(d)?.size ?? 0) } });
-        break;
-      }
-    }
-  }
-  return out;
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Cancha y temporadas: las da el servidor con los puntos del Reto de la cuenta (los mismos que ve el usuario: `puntosOf`)
-
-export type CanchaPrize = { season: number; /** 1 = Amateur … 7 = GOAT. */ tier: number; day: string; points: number };
-
-/**
- * Las canchas que dan los Retos de la cuenta: cada vez que sube a una liga, la primera de esa temporada (con el día y los
- * puntos con que llegó). La liga en la que empieza la temporada tras el reinicio de octubre no cuenta: hay que subir.
- */
-export function canchaPrizes(results: readonly RetoResult[]): CanchaPrize[] {
-  const out: CanchaPrize[] = [];
-  const seen = new Set<string>();
-  for (const e of puntosOf(results).entries) {
-    const from = ligaIndexOf(e.before);
-    const to = ligaIndexOf(e.after);
-    if (to <= from) continue;
-    const season = retoSeason(e.day);
-    // Solo se sube de una en una (+20 como mucho), pero por si acaso, cada liga que se cruza
-    for (let tier = from + 1; tier <= to; tier++) {
-      const key = `${season}|${tier}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ season, tier, day: e.day, points: e.after });
-    }
-  }
-  return out;
-}
-
-/** Los puntos del Reto con que acaba (o va) cada temporada: lo que guarda `reto_seasons` para el podio de la Espiral. */
-export function retoSeasonPoints(results: readonly RetoResult[]): { season: number; points: number }[] {
-  const bySeason = new Map<number, number>();
-  for (const e of puntosOf(results).entries) bySeason.set(retoSeason(e.day), e.after);
-  return [...bySeason].map(([season, points]) => ({ season, points }));
 }

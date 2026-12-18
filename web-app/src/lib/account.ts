@@ -10,7 +10,8 @@
 //   - El nivel de spoilers nunca pasa por aquí.
 import { parseAvatar } from "./avatars.ts";
 import { parseFavorites, sameFavorites, unionFavorites, type Favorites } from "./favorites.ts";
-import { CHALLENGES, isMarksRow, parseProgress, type ChallengeId, type ChallengeResult, type GamesProgress } from "./games.ts";
+import { addDays } from "./game-day.ts";
+import { challengeStart, CHALLENGES, isMarksRow, parseProgress, type ChallengeId, type ChallengeResult, type GamesProgress } from "./games.ts";
 
 /** La sesión de Supabase Auth en el dispositivo (las llaves de la sesión, el id y el email de Google). */
 export const ACCOUNT_STORAGE_KEY = "hoopmeter:cuenta";
@@ -106,6 +107,18 @@ export function mergeAccountResults(progress: GamesProgress, account: readonly C
 export function pendingReceipts(progress: GamesProgress, account: readonly ChallengeResult[]): string[] {
   const inAccount = new Set(account.map(keyOf));
   return progress.results.filter((r) => r.receipt && !inAccount.has(keyOf(r))).map((r) => r.receipt!);
+}
+
+/** Margen tras el cierre del día en que un resultado aún cuenta en la cuenta (`account_results.ranked`). */
+export const RANKING_GRACE_MS = 60 * 60_000;
+
+/**
+ * Si un resultado del Reto (retirado en la 8B.1) cuenta como "con sesión" (`account_results.ranked`): su partida se
+ * empezó con la sesión de esa cuenta abierta (lo dice el recibo, firmado por el servidor del reto) y llega a la cuenta
+ * antes de que cierre su día (más el margen).
+ */
+export function countsForRanking({ receiptUser, user, day, at }: { receiptUser: string | undefined; user: string; day: string; at: number }): boolean {
+  return receiptUser !== undefined && receiptUser === user && at < challengeStart(addDays(day, 1)) + RANKING_GRACE_MS;
 }
 
 export type FavoritesPlan = {

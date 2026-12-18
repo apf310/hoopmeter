@@ -1,39 +1,37 @@
-// Tests de Adivina el jugador (Tarea 8.3). Se lanzan con `npm test`.
+// Tests del Radar (Tarea 8.3 "Adivina el jugador"; racha del modo libre, 8B.2). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ageOn,
-  buildPuzzle,
   buildSuspects,
   clueText,
   compareSuspects,
   findSuspects,
-  guessRun,
-  isAdivinaRun,
-  isDayPuzzle,
+  guessRadar,
+  isRadarPhoto,
+  isRadarRun,
   MAX_GUESSES,
-  newRun,
+  newRadarRun,
   parseHeight,
-  POINTS_BY_GUESS,
-  pointsFor,
   positionKey,
   positionLabel,
-  publicPuzzle,
   RADAR_KEYS,
-  seededRng,
-  seedOf,
+  radarCandidates,
+  radarPhoto,
   STAR_MEDIA,
   STAR_SALARY,
   TARGET_MIN_MINUTES,
   TARGET_POOL,
   targetCandidates,
-  viewRun,
-  type DayPuzzle,
+  viewRadar,
+  type RadarPhoto,
+  type RadarRun,
   type Suspect,
   type SuspectRow,
   type TeamInfo,
 } from "./adivina.ts";
-import { CHALLENGES, shareText } from "./games.ts";
+import { pickNext, usedIds } from "./racha.ts";
+import { seededRng } from "./mas-o-menos.ts";
 
 const DAY = "2026-11-27";
 const SEASON = "2026-27";
@@ -84,15 +82,11 @@ const suspect = (id: number, s: Partial<Suspect> = {}): Suspect => ({
   ...s,
 });
 
-function puzzleOf(target: Suspect, others: Suspect[]): DayPuzzle {
-  return {
-    v: 1,
-    day: DAY,
-    season: SEASON,
-    target: target.id,
-    radar: { scoring: 90, shooting: 80, playmaking: 99, defense: 60, rebounding: 85, efficiency: 95 },
-    suspects: [target, ...others],
-  };
+const RADAR = { scoring: 90, shooting: 80, playmaking: 99, defense: 60, rebounding: 85, efficiency: 95 };
+
+/** Una foto del día con estos sospechosos; pueden salir los de `candidates` (por defecto, todos). */
+function photoOf(suspects: Suspect[], candidates = suspects.map((s) => s.id)): RadarPhoto {
+  return { v: 2, day: DAY, target: 0, season: SEASON, suspects, radars: Object.fromEntries(candidates.map((id) => [String(id), RADAR])) };
 }
 
 describe("datos de cada jugador", () => {
@@ -179,40 +173,24 @@ describe("jugador del día", () => {
     );
   });
 
-  it("no repite a los que han salido hace poco, salvo que ya hayan salido todos", () => {
-    const rows = [row(1), row(2), row(3)];
-    for (let seed = 0; seed < 30; seed++) {
-      assert.equal(buildPuzzle(rows, TEAMS, DAY, new Set([1, 3]), seededRng(seed))!.target, 2);
-    }
-    assert.ok([1, 2, 3].includes(buildPuzzle(rows, TEAMS, DAY, new Set([1, 2, 3]), seededRng(7))!.target));
+  it("la foto del día: todos los que se pueden decir y el radar redondeado de los que pueden salir", () => {
+    const photo = radarPhoto([row(1, { radar: { ...row(1).radar, scoring: 80.4 } }), row(2, { teamId: 2, overall: 60 }), row(3, { teamId: null })], TEAMS, DAY)!;
+    assert.deepEqual(photo.suspects.map((s) => s.id), [1, 2]);
+    assert.deepEqual(radarCandidates(photo), [1]);
+    assert.deepEqual(Object.keys(photo.radars["1"]).sort(), [...RADAR_KEYS].sort());
+    assert.equal(photo.radars["1"].scoring, 80);
+    assert.ok(isRadarPhoto(photo));
+    assert.ok(isRadarPhoto(JSON.parse(JSON.stringify(photo))));
+    assert.ok(!isRadarPhoto({ ...photo, radars: {} }));
+    assert.ok(!isRadarPhoto({ ...photo, radars: { 1: { scoring: 1 } } }));
+    assert.ok(!isRadarPhoto({ ...photo, target: 1 }));
+    assert.ok(!isRadarPhoto(null));
+    assert.equal(radarPhoto([], TEAMS, DAY), null);
   });
 
-  it("la misma semilla da el mismo jugador (sin base de datos, todas las instancias coinciden)", () => {
-    const rows = Array.from({ length: 50 }, (_, i) => row(i + 1));
-    const a = buildPuzzle(rows, TEAMS, DAY, new Set(), seededRng(seedOf(DAY)));
-    const b = buildPuzzle(rows, TEAMS, DAY, new Set(), seededRng(seedOf(DAY)));
-    assert.deepEqual(a, b);
-    assert.notEqual(seedOf(DAY), seedOf("2026-11-28"));
-  });
-
-  it("la foto del día lleva su radar redondeado y se valida al volver de la base de datos", () => {
-    const puzzle = buildPuzzle([row(1), row(2, { teamId: 2 })], TEAMS, DAY, new Set([2]), seededRng(1))!;
-    assert.equal(puzzle.target, 1);
-    assert.deepEqual(Object.keys(puzzle.radar).sort(), [...RADAR_KEYS].sort());
-    assert.ok(isDayPuzzle(puzzle));
-    assert.ok(isDayPuzzle(JSON.parse(JSON.stringify(puzzle))));
-    assert.ok(!isDayPuzzle({ ...puzzle, target: 99 }));
-    assert.ok(!isDayPuzzle({ ...puzzle, radar: { scoring: 1 } }));
-    assert.ok(!isDayPuzzle(null));
-    assert.equal(buildPuzzle([], TEAMS, DAY, new Set(), seededRng(1)), null);
-  });
-
-  it("lo público no dice quién es: sin pistas ni marca del jugador del día", () => {
-    const puzzle = buildPuzzle([row(1), row(2, { teamId: 2 }), row(3)], TEAMS, DAY, new Set(), seededRng(3))!;
-    const shown = publicPuzzle(puzzle);
-    assert.ok(!("target" in shown));
-    for (const s of shown.suspects) assert.deepEqual(Object.keys(s).sort(), ["id", "name", "team", "teamId"]);
-    assert.ok(!JSON.stringify(shown).includes('"media"'));
+  it("el siguiente, al azar entre los que no han salido en la partida; sin nadie, null", () => {
+    for (let seed = 0; seed < 20; seed++) assert.equal(pickNext([1, 2, 3], new Set([1, 3]), seededRng(seed)), 2);
+    assert.equal(pickNext([1, 2], new Set([1, 2]), seededRng(1)), null);
   });
 });
 
@@ -263,102 +241,94 @@ describe("pistas", () => {
   });
 });
 
-describe("partida", () => {
-  const target = suspect(1, { name: "Nikola Jokić", conf: "West", pos: "C", age: 31, cm: 211, media: 99 });
+describe("partida: racha de jugadores", () => {
+  const jokic = suspect(1, { name: "Nikola Jokić", conf: "West", pos: "C", age: 31, cm: 211, media: 99 });
   const others = Array.from({ length: 9 }, (_, i) => suspect(i + 2, { name: `Otro ${i + 2}` }));
-  const puzzle = puzzleOf(target, others);
+  const photo = photoOf([jokic, ...others], [1, 2, 3]);
 
-  const play = (ids: number[]) => {
-    let run = newRun(puzzle);
+  /** Juega los ids en orden; el siguiente jugador, si acierta, es `nexts` en orden. */
+  const play = (ids: number[], nexts: (number | null)[] = [2, 3, null], start = 1) => {
+    let run: RadarRun = newRadarRun(DAY, start);
+    let n = 0;
     for (const [index, id] of ids.entries()) {
-      const result = guessRun(run, puzzle, index, id);
+      const result = guessRadar(run, photo, index, id, nexts[n] ?? null);
       assert.ok(!("error" in result), `intento ${index}`);
+      if (id === run.current?.id) n++;
       run = result.state;
     }
     return run;
   };
 
-  it("puntos: 20 a la primera y 3 menos por intento; sin acertar, 0", () => {
-    assert.deepEqual(POINTS_BY_GUESS, [20, 17, 14, 11, 8, 5]);
-    assert.equal(POINTS_BY_GUESS.length, MAX_GUESSES);
-    assert.equal(POINTS_BY_GUESS[0], CHALLENGES.find((c) => c.id === "reto")!.maxPoints);
-    assert.equal(pointsFor(3, true), 14);
-    assert.equal(pointsFor(6, false), 0);
-  });
-
-  it("acertar a la tercera: acaba, da sus puntos y destapa al jugador", () => {
-    const view = viewRun(play([2, 3, 1]), puzzle);
-    assert.equal(view.finished, true);
-    assert.equal(view.solved, true);
-    assert.equal(view.answer?.name, "Nikola Jokić");
-    assert.equal(view.summary?.points, 14);
-    assert.equal(view.summary?.attempts, 3);
-    assert.deepEqual(view.summary?.rows.slice(2), ["ooooo"]);
-    assert.ok(view.summary?.rows.slice(0, 2).every((r) => /^[ocx]{5}$/.test(r) && r !== "ooooo"));
-    assert.equal(view.guesses[2].hit, true);
-  });
-
-  it("mientras no acaba, ni el jugador ni los puntos salen del servidor", () => {
-    const view = viewRun(play([2, 3]), puzzle);
+  it("acertar suma 1 a la racha y trae el siguiente, con sus 6 intentos y su radar", () => {
+    const view = viewRadar(play([4, 1]), photo);
+    assert.equal(view.score, 1);
     assert.equal(view.finished, false);
+    assert.equal(view.guesses.length, 0);
+    assert.equal(view.left, MAX_GUESSES);
+    assert.deepEqual(view.radar, RADAR);
+    assert.equal(view.previous?.name, "Nikola Jokić");
     assert.equal(view.answer, null);
-    assert.equal(view.summary, null);
+  });
+
+  it("mientras se juega, el jugador escondido no sale del servidor", () => {
+    const view = viewRadar(play([2, 3]), photo);
+    assert.equal(view.finished, false);
+    assert.equal(view.left, MAX_GUESSES - 2);
     assert.ok(!JSON.stringify(view).includes("Jokić"));
   });
 
-  it("seis fallos: acaba sin puntos (cuenta para la racha) y destapa al jugador", () => {
-    const view = viewRun(play([2, 3, 4, 5, 6, 7]), puzzle);
+  it("seis fallos con un jugador acaban la partida y lo destapan", () => {
+    const view = viewRadar(play([2, 3, 4, 5, 6, 7]), photo);
     assert.equal(view.finished, true);
-    assert.equal(view.solved, false);
-    assert.equal(view.summary?.points, 0);
-    assert.equal(view.summary?.rows.length, 6);
+    assert.equal(view.score, 0);
     assert.equal(view.answer?.id, 1);
+    assert.equal(view.left, 0);
   });
 
-  it("el acierto sale todo en verde aunque otro jugador coincidiera en las cinco pistas", () => {
+  it("sin más jugadores que sacar, la partida acaba con todos acertados", () => {
+    const run = play([1, 2, 3]);
+    const view = viewRadar(run, photo);
+    assert.equal(view.finished, true);
+    assert.equal(view.score, 3);
+    assert.equal(view.radar, null);
+    assert.deepEqual([...usedIds(run)], [1, 2, 3]);
+  });
+
+  it("el acierto sale todo en verde aunque otro coincidiera en las cinco pistas", () => {
     const twin = suspect(20, { conf: "West", pos: "C", age: 31, cm: 211, media: 99 });
-    const p = puzzleOf(target, [twin]);
-    let run = guessRun(newRun(p), p, 0, 20);
-    assert.ok(!("error" in run));
-    assert.equal(run.outcome.guesses[0].hit, false);
-    assert.equal(run.outcome.finished, false);
-    run = guessRun(run.state, p, 1, 1);
-    assert.ok(!("error" in run));
-    assert.equal(run.outcome.summary?.rows[1], "ooooo");
+    const p = photoOf([jokic, twin], [1]);
+    const first = guessRadar(newRadarRun(DAY, 1), p, 0, 20, null);
+    assert.ok(!("error" in first));
+    assert.equal(first.outcome.guesses[0].hit, false);
+    assert.ok(Object.values(first.outcome.guesses[0].clues).every((c) => c.mark === "o"));
   });
 
-  it("reenviar un intento devuelve el que contó; ni saltarse uno ni seguir al acabar", () => {
+  it("reenviar un intento devuelve lo que hay; ni saltarse uno ni seguir al acabar", () => {
     const run = play([2, 3]);
-    const again = guessRun(run, puzzle, 1, 9);
+    const again = guessRadar(run, photo, 1, 9, null);
     assert.ok(!("error" in again));
     assert.equal(again.changed, false);
     assert.equal(again.outcome.guesses[1].id, 3);
-    assert.deepEqual(guessRun(run, puzzle, 3, 4), { error: "out-of-order" });
-    assert.deepEqual(guessRun(run, puzzle, -1, 4), { error: "out-of-order" });
-    assert.deepEqual(guessRun(play([1]), puzzle, 1, 4), { error: "out-of-order" });
-    assert.deepEqual(guessRun(play([2, 3, 4, 5, 6, 7]), puzzle, 6, 1), { error: "out-of-order" });
+    assert.deepEqual(guessRadar(run, photo, 3, 4, null), { error: "out-of-order" });
+    assert.deepEqual(guessRadar(run, photo, -1, 4, null), { error: "out-of-order" });
+    assert.deepEqual(guessRadar(play([2, 3, 4, 5, 6, 7]), photo, 6, 1, null), { error: "out-of-order" });
   });
 
-  it("ni un jugador que no está en la lista ni uno ya dicho gastan intento", () => {
+  it("ni un jugador que no está en la lista ni uno ya dicho con este jugador gastan intento", () => {
     const run = play([2]);
-    assert.deepEqual(guessRun(run, puzzle, 1, 999), { error: "unknown-player" });
-    assert.deepEqual(guessRun(run, puzzle, 1, 2), { error: "repeated" });
+    assert.deepEqual(guessRadar(run, photo, 1, 999, null), { error: "unknown-player" });
+    assert.deepEqual(guessRadar(run, photo, 1, 2, null), { error: "repeated" });
+    // Con el jugador siguiente se puede volver a decir
+    const after = play([2, 1]);
+    assert.ok(!("error" in guessRadar(after, photo, 2, 2, null)));
   });
 
   it("la partida se valida al volver de la base de datos", () => {
-    assert.ok(isAdivinaRun(play([2, 3])));
-    assert.ok(!isAdivinaRun({ v: 1, day: DAY, target: 1, answers: [1, 2, 3, 4, 5, 6, 7] }));
-    assert.ok(!isAdivinaRun({ v: 1, day: DAY, target: 1, answers: ["1"] }));
-    assert.ok(!isAdivinaRun({ v: 1, day: DAY, answers: [] }));
-    assert.ok(!isAdivinaRun({ v: 1, day: DAY, target: 1, questions: [] }));
-  });
-
-  it("para compartir: una fila de cinco marcas por intento y nunca el nombre", () => {
-    const view = viewRun(play([2, 3, 1]), puzzle);
-    const text = shareText({ day: DAY, results: [{ day: DAY, game: "reto", points: view.summary!.points, rows: view.summary!.rows }], streakDays: 2, url: "https://hoopmeter.com/juegos" });
-    assert.match(text, /El Reto · 14\/20/);
-    assert.match(text, /🟩🟩🟩🟩🟩/);
-    assert.ok(!text.includes("Jokić"));
+    assert.ok(isRadarRun(JSON.parse(JSON.stringify(play([2, 1])))));
+    assert.ok(!isRadarRun({ ...play([2]), answers: ["1"] }));
+    assert.ok(!isRadarRun({ ...play([2]), start: 9 }));
+    assert.ok(!isRadarRun({ ...play([2]), v: 1 }));
+    assert.ok(!isRadarRun(null));
   });
 });
 

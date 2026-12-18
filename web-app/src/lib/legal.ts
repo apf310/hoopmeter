@@ -5,6 +5,7 @@
 import { ACCOUNT_STORAGE_KEY, ACCOUNT_VERIFIER_KEY } from "./account.ts";
 import { FAVORITES_COOKIE, FAVORITES_STORAGE_KEY } from "./favorites.ts";
 import { GAMES_STORAGE_KEY } from "./games.ts";
+import { MINIJUEGOS_RUN_PREFIX, MINIJUEGOS_STORAGE_KEY } from "./minijuegos.ts";
 import { PASSPORT_STORAGE_KEY } from "./pasaporte.ts";
 import { PUSH_STORAGE_KEY } from "./push.ts";
 import { RECENT_SEARCH_KEY } from "./search.ts";
@@ -21,7 +22,7 @@ export const LEGAL = {
 } as const;
 
 /** Fecha de la última versión de los textos (ISO). */
-export const LEGAL_UPDATED = "2026-12-11";
+export const LEGAL_UPDATED = "2026-12-18";
 
 export const LEGAL_PAGES = [
   { href: "/acerca", label: "Acerca de" },
@@ -86,9 +87,23 @@ export const DEVICE_DATA: readonly DeviceItem[] = [
   {
     key: GAMES_STORAGE_KEY,
     where: "localStorage",
-    what: "Tus resultados de los juegos de cada día (de ellos salen tus puntos y tu liga; con el recibo que firma el servidor para pasarlos a tu cuenta), tu racha y el número de tu partida del Reto de hoy, para seguirla al volver. Con cuenta, mandan los resultados de la cuenta.",
+    what: "Lo que jugaste en el Reto diario (hasta el 17 de diciembre de 2026): tus resultados de cada día, con el recibo que firma el servidor para pasarlos a tu cuenta, y tu racha. Ya no se escribe nada nuevo.",
     lasts: "Hasta que borres los datos.",
     clearable: true,
+  },
+  {
+    key: MINIJUEGOS_STORAGE_KEY,
+    where: "localStorage",
+    what: "Tu récord de cada minijuego en este dispositivo (la cifra, el desempate si lo hay y cuándo).",
+    lasts: "Hasta que borres los datos.",
+    clearable: true,
+  },
+  {
+    key: MINIJUEGOS_RUN_PREFIX,
+    where: "sessionStorage",
+    what: "El número de la partida que estás jugando en cada minijuego (sin nada de la partida), para seguirla si recargas la página.",
+    lasts: "Hasta cerrar la pestaña o la app.",
+    clearable: false,
   },
   {
     key: PASSPORT_STORAGE_KEY,

@@ -1,16 +1,17 @@
-// Adivina el jugador (Tarea 8.3): jugador del día, pistas e intentos. Puro y sin dependencias (tests con `node --test`).
+// El Radar (Tarea 8.3 "Adivina el jugador"; modo libre en la Tarea 8B.2): pistas e intentos. Puro y sin dependencias
+// (tests con `node --test`).
 //
-// Igual para todos: un jugador al día (cambia a las 7:00 de España) entre los más conocidos, sin repetir en dos meses.
-// Se ve su radar (seis atributos de 40 a 99, sin nombre ni colores de equipo) y hay 6 intentos: cada jugador que se
-// dice destapa cinco pistas comparándolo con el del día (conferencia, posición, edad, altura y media), con 🟩 si
-// coincide, 🟨 si se acerca y flecha hacia dónde está. La solución, el número de intento y los puntos viven en el
-// servidor (`adivina-store.ts` y `/api/juegos/adivina`); como la solución es la misma para todos y se podría copiar,
-// da pocos puntos (20 como mucho) y nunca premio de campeón (Tarea 8.6).
+// En el portal de Minijuegos (`/minijuegos/radar`): racha de jugadores adivinados. Se ve el radar de un jugador (seis
+// atributos de 40 a 99, sin nombre ni colores de equipo) y hay 6 intentos: cada jugador que se dice destapa cinco pistas
+// comparándolo con el escondido (conferencia, posición, edad, altura y media), con 🟩 si coincide, 🟨 si se acerca y
+// flecha hacia dónde está. Acertarlo suma 1 y trae otro (al azar entre los más conocidos, sin repetir en la partida);
+// fallar los 6 intentos acaba la partida. El jugador, las pistas y la racha los lleva el servidor (`adivina-store.ts`).
 //
-// Todo sale de la "foto del día" que congela el servidor al empezar el día (radar, media, edad y equipo de ese
-// momento): el job diario de las 11:30 no cambia las pistas a media mañana. Nada depende del último partido: igual en
-// los tres niveles de spoilers.
+// Todo sale de la "foto del día" que congela el servidor a las 7:00 (radares, medias, edades y equipos de ese momento):
+// el job diario no cambia las pistas a media partida. Nada depende del último partido: igual en los tres niveles de
+// spoilers.
 import type { Mark } from "./games.ts";
+import { applyMove, currentMoves, indexCheck, isPlayerStreak, isStreakOver, newPlayerStreak, type PlayerStreak } from "./racha.ts";
 import { search } from "./search.ts";
 import type { RadarCategory } from "./supabase.ts";
 
@@ -76,7 +77,7 @@ export function ageOn(birthDate: string | null | undefined, day: string): number
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Foto del día
+// Quién se puede decir y quién puede salir
 
 /** Lo que hace falta de cada jugador para la foto del día (`players` con su radar). */
 export type SuspectRow = {
@@ -99,19 +100,6 @@ export type SuspectRow = {
 
 export type TeamInfo = { abbr: string; conf: Conference | null };
 
-export type DayPuzzle = {
-  v: 1;
-  day: string;
-  season: string;
-  /** El jugador del día: nunca sale del servidor hasta acabar la partida. */
-  target: number;
-  radar: Radar;
-  suspects: Suspect[];
-};
-
-/** Lo que ve el cliente antes de jugar: el radar y a quién se puede decir. */
-export type PublicPuzzle = { day: string; season: string; radar: Radar; suspects: PublicSuspect[] };
-
 /**
  * Quién puede ser el del día: los que conoce todo el mundo. Titulares (rotación y 24+ minutos) que sean figura por su
  * media esta temporada (80+: Wembanyama o Flagg con contrato de novato) o por su contrato (25 M$+: las estrellas y los
@@ -124,8 +112,6 @@ export const STAR_SALARY = 25_000_000;
 export const TARGET_POOL = 100;
 /** Partidos para entrar (menos al empezar la temporada: una cuarta parte de los del que más lleva). */
 export const TARGET_MIN_GAMES = 5;
-/** Días sin repetir jugador. */
-export const REPEAT_DAYS = 60;
 
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
@@ -192,7 +178,7 @@ export function targetCandidates(rows: readonly SuspectRow[], season: string): S
 
 export type Rng = () => number;
 
-/** Generador con semilla (mulberry32): sin la clave de la base de datos, la semilla es el día y todas las instancias coinciden. */
+/** Generador con semilla (mulberry32): la foto del día sin la base de datos sale igual en todas las instancias. */
 export function seededRng(seed: number): Rng {
   let s = seed >>> 0;
   return () => {
@@ -204,62 +190,65 @@ export function seededRng(seed: number): Rng {
   };
 }
 
-/** Semilla a partir de un texto ("2026-11-27"). */
+/** Semilla a partir de un texto ("libre:radar:2026-12-18"). */
 export function seedOf(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return h >>> 0;
 }
 
-/**
- * Foto del día: el jugador (al azar entre los candidatos que no han salido en `REPEAT_DAYS` días; si ya han salido
- * todos, entre todos), su radar y las pistas de todos los que se pueden decir. null si no hay candidatos.
- */
-export function buildPuzzle(rows: readonly SuspectRow[], teams: ReadonlyMap<number, TeamInfo>, day: string, recent: ReadonlySet<number>, rng: Rng): DayPuzzle | null {
-  const season = radarSeason(rows);
-  if (!season) return null;
-  const candidates = targetCandidates(rows, season).filter((row) => teams.has(row.teamId!));
-  const fresh = candidates.filter((row) => !recent.has(row.id));
-  const pool = fresh.length > 0 ? fresh : candidates;
-  if (pool.length === 0) return null;
-  return radarPuzzleFor(pool[Math.floor(rng() * pool.length)], rows, teams, day, season);
-}
-
-/** Tiene los seis valores del radar (los necesita para ser el del día). */
+/** Tiene los seis valores del radar (los necesita para salir). */
 export const hasRadar = (row: SuspectRow): boolean => RADAR_KEYS.every((k) => num(row.radar?.[k]) !== null);
 
-/** La foto del día de un jugador ya elegido (también el Reto, Tarea 8.13). */
-export function radarPuzzleFor(target: SuspectRow, rows: readonly SuspectRow[], teams: ReadonlyMap<number, TeamInfo>, day: string, season: string): DayPuzzle {
-  const radar = Object.fromEntries(RADAR_KEYS.map((k) => [k, Math.round(num(target.radar[k]) ?? 0)])) as Radar;
-  return { v: 1, day, season, target: target.id, radar, suspects: buildSuspects(rows, teams, day, season) };
+const radarOf = (row: SuspectRow): Radar => Object.fromEntries(RADAR_KEYS.map((k) => [k, Math.round(num(row.radar[k]) ?? 0)])) as Radar;
+
+/**
+ * La foto del día del Radar (igual para todos hasta las 7:00): a quién se puede decir, con lo que dicen sus pistas, y el
+ * radar de cada uno de los que pueden salir. `target` 0: no hay jugador del día (lo pide `game_days`).
+ */
+export type RadarPhoto = { v: 2; day: string; target: 0; season: string; suspects: Suspect[]; radars: Record<string, Radar> };
+
+/** La foto del día; null si aún no hay radares (o nadie puede salir). */
+export function radarPhoto(rows: readonly SuspectRow[], teams: ReadonlyMap<number, TeamInfo>, day: string): RadarPhoto | null {
+  const season = radarSeason(rows);
+  if (!season) return null;
+  const candidates = targetCandidates(rows, season).filter((row) => teams.has(row.teamId!) && hasRadar(row));
+  if (candidates.length === 0) return null;
+  return {
+    v: 2,
+    day,
+    target: 0,
+    season,
+    suspects: buildSuspects(rows, teams, day, season),
+    radars: Object.fromEntries(candidates.map((row) => [String(row.id), radarOf(row)])),
+  };
 }
 
-export const publicPuzzle = (puzzle: DayPuzzle): PublicPuzzle => ({
-  day: puzzle.day,
-  season: puzzle.season,
-  radar: puzzle.radar,
-  suspects: puzzle.suspects.map(({ id, name, teamId, team }) => ({ id, name, teamId, team })),
-});
+/** Los que pueden salir (los de la foto con radar). */
+export const radarCandidates = (photo: RadarPhoto): number[] => Object.keys(photo.radars).map(Number);
 
 const isSuspect = (s: unknown): s is Suspect => {
   const x = s as Suspect | null;
   return !!x && Number.isInteger(x.id) && typeof x.name === "string" && Number.isInteger(x.teamId) && typeof x.team === "string";
 };
 
+const isRadar = (r: unknown): r is Radar => !!r && RADAR_KEYS.every((k) => typeof (r as Radar)[k] === "number");
+
 /** Lo que vuelve de la base de datos, sin fiarse de la forma. */
-export function isDayPuzzle(value: unknown): value is DayPuzzle {
-  const p = value as DayPuzzle | null;
+export function isRadarPhoto(value: unknown): value is RadarPhoto {
+  const p = value as RadarPhoto | null;
   return (
     !!p &&
-    p.v === 1 &&
+    p.v === 2 &&
     typeof p.day === "string" &&
+    p.target === 0 &&
     typeof p.season === "string" &&
-    Number.isInteger(p.target) &&
-    !!p.radar &&
-    RADAR_KEYS.every((k) => typeof p.radar[k] === "number") &&
     Array.isArray(p.suspects) &&
     p.suspects.every(isSuspect) &&
-    p.suspects.some((s) => s.id === p.target)
+    !!p.radars &&
+    typeof p.radars === "object" &&
+    Object.entries(p.radars).every(([id, r]) => Number.isInteger(Number(id)) && isRadar(r)) &&
+    Object.keys(p.radars).length > 0
   );
 }
 
@@ -322,104 +311,101 @@ export function clueText(key: ClueKey, s: Pick<Suspect, "conf" | "pos" | "age" |
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Partida
+// Partida: racha de jugadores (`racha.ts`)
 
 export const MAX_GUESSES = 6;
-/** Puntos según el intento en que se acierta (20 como mucho: Tarea 8.6). Sin acertar, 0, pero cuenta para la racha. */
-export const POINTS_BY_GUESS: readonly number[] = [20, 17, 14, 11, 8, 5];
 
-export const pointsFor = (attempts: number, solved: boolean): number => (solved ? (POINTS_BY_GUESS[attempts - 1] ?? 0) : 0);
+/** La partida en el servidor (nunca sale tal cual): los ids que se han dicho y el jugador en curso. */
+export type RadarRun = PlayerStreak<number, { id: number }>;
 
-/**
- * La partida en el servidor (nunca sale tal cual): el jugador del día y los ids que se han dicho. Las pistas salen
- * siempre de la foto del día.
- */
-export type AdivinaRun = { v: 1; day: string; target: number; answers: number[] };
-
-export const newRun = (puzzle: Pick<DayPuzzle, "day" | "target">): AdivinaRun => ({ v: 1, day: puzzle.day, target: puzzle.target, answers: [] });
-
-export function isAdivinaRun(value: unknown): value is AdivinaRun {
-  const run = value as AdivinaRun | null;
-  return (
-    !!run &&
-    run.v === 1 &&
-    typeof run.day === "string" &&
-    Number.isInteger(run.target) &&
-    Array.isArray(run.answers) &&
-    run.answers.length <= MAX_GUESSES &&
-    run.answers.every((id) => Number.isInteger(id))
-  );
-}
-
-/** Cómo va: si ha acertado, en qué intento, si ha acabado y sus puntos. */
-export function runScore(run: AdivinaRun): { solved: boolean; attempts: number; finished: boolean; points: number } {
-  const hit = run.answers.indexOf(run.target);
-  const solved = hit >= 0;
-  const attempts = solved ? hit + 1 : run.answers.length;
-  return { solved, attempts, finished: solved || attempts >= MAX_GUESSES, points: pointsFor(attempts, solved) };
-}
+export const newRadarRun = (day: string, first: number): RadarRun => newPlayerStreak(day, { id: first });
 
 /** Un intento ya contestado: el jugador que se dijo, sus datos y las cinco pistas. */
 export type GuessRow = PublicSuspect & Pick<Suspect, "conf" | "pos" | "age" | "cm" | "media"> & { clues: Record<ClueKey, Clue>; hit: boolean };
 
-export type RunSummary = { points: number; attempts: number; solved: boolean; rows: string[]; /** Lo añade la API (Tarea 8.5, `game-receipt.ts`): para pasar el resultado a la cuenta. */ receipt?: string };
-
-export type RunView = {
+export type RadarView = {
   day: string;
+  season: string;
+  /** El radar del jugador en curso; null si ya no quedan. */
+  radar: Radar | null;
+  /** Los intentos del jugador en curso. */
   guesses: GuessRow[];
-  solved: boolean;
+  /** Intentos que le quedan con este jugador. */
+  left: number;
+  /** Intentos de toda la partida: el número de la jugada siguiente. */
+  moves: number;
+  /** Jugadores acertados: la racha. */
+  score: number;
   finished: boolean;
-  /** El jugador del día, solo al acabar. */
+  /** El que se ha escapado, solo al perder. */
   answer: Suspect | null;
-  summary: RunSummary | null;
+  /** El último acertado (para el "¡Era él!"). */
+  previous: PublicSuspect | null;
 };
 
 /** Marcas para compartir (🟩🟨🟥): una fila por intento con sus cinco pistas. */
 export const rowMarks = (row: Pick<GuessRow, "clues">): string => CLUE_ORDER.map((k) => row.clues[k].mark).join("");
 
-export function viewRun(run: AdivinaRun, puzzle: DayPuzzle): RunView {
-  const byId = new Map(puzzle.suspects.map((s) => [s.id, s]));
-  const target = byId.get(run.target) ?? byId.get(puzzle.target)!;
-  const guesses = run.answers.flatMap((id): GuessRow[] => {
-    const s = byId.get(id);
-    if (!s) return [];
-    const hit = id === target.id;
-    const clues = compareSuspects(s, target);
-    // El acierto, todo en verde (aunque otro jugador pudiera coincidir en las cinco pistas)
-    if (hit) for (const k of CLUE_ORDER) clues[k] = { mark: "o", dir: null };
-    return [{ id: s.id, name: s.name, teamId: s.teamId, team: s.team, conf: s.conf, pos: s.pos, age: s.age, cm: s.cm, media: s.media, clues, hit }];
-  });
-  const { solved, attempts, finished, points } = runScore(run);
+const publicOf = (s: Suspect): PublicSuspect => ({ id: s.id, name: s.name, teamId: s.teamId, team: s.team });
+
+export function viewRadar(run: RadarRun, photo: RadarPhoto): RadarView {
+  const byId = new Map(photo.suspects.map((s) => [s.id, s]));
+  const target = run.current ? byId.get(run.current.id) : undefined;
+  const moves = run.current ? currentMoves(run) : [];
+  const guesses = target
+    ? moves.flatMap((id): GuessRow[] => {
+        const s = byId.get(id);
+        if (!s) return [];
+        const hit = id === target.id;
+        const clues = compareSuspects(s, target);
+        // El acierto, todo en verde (aunque otro jugador pudiera coincidir en las cinco pistas)
+        if (hit) for (const k of CLUE_ORDER) clues[k] = { mark: "o", dir: null };
+        return [{ id: s.id, name: s.name, teamId: s.teamId, team: s.team, conf: s.conf, pos: s.pos, age: s.age, cm: s.cm, media: s.media, clues, hit }];
+      })
+    : [];
+  const last = run.done.at(-1);
+  const previous = last === undefined ? undefined : byId.get(last);
   return {
     day: run.day,
+    season: photo.season,
+    radar: run.current ? (photo.radars[String(run.current.id)] ?? null) : null,
     guesses,
-    solved,
-    finished,
-    answer: finished ? target : null,
-    summary: finished ? { points, attempts, solved, rows: guesses.map(rowMarks) } : null,
+    left: Math.max(0, MAX_GUESSES - moves.length),
+    moves: run.answers.length,
+    score: run.done.length,
+    finished: isStreakOver(run),
+    answer: run.over && target ? target : null,
+    previous: previous ? publicOf(previous) : null,
   };
 }
 
 export type GuessError = "out-of-order" | "unknown-player" | "repeated";
 
 /**
- * Intento `index` diciendo `playerId`. Lo decide el servidor: un intento ya contestado devuelve lo que contó
- * (`changed` false), y ni un jugador que no está en la lista ni uno ya dicho gastan intento.
+ * Intento `index` diciendo `playerId`. Lo decide el servidor: un intento ya contestado devuelve lo que hay (`changed`
+ * false), y ni un jugador que no está en la lista ni uno ya dicho con este jugador gastan intento. `next` = el
+ * siguiente jugador si acierta (lo elige el servidor antes; null = no quedan).
  */
-export function guessRun(
-  run: AdivinaRun,
-  puzzle: DayPuzzle,
+export function guessRadar(
+  run: RadarRun,
+  photo: RadarPhoto,
   index: number,
-  playerId: number
-): { state: AdivinaRun; outcome: RunView; changed: boolean } | { error: GuessError } {
-  if (!Number.isInteger(index) || index < 0) return { error: "out-of-order" };
-  if (index < run.answers.length) return { state: run, outcome: viewRun(run, puzzle), changed: false };
-  if (index !== run.answers.length || runScore(run).finished) return { error: "out-of-order" };
-  if (!puzzle.suspects.some((s) => s.id === playerId)) return { error: "unknown-player" };
-  if (run.answers.includes(playerId)) return { error: "repeated" };
-  const state: AdivinaRun = { ...run, answers: [...run.answers, playerId] };
-  return { state, outcome: viewRun(state, puzzle), changed: true };
+  playerId: number,
+  next: number | null
+): { state: RadarRun; outcome: RadarView; changed: boolean } | { error: GuessError } {
+  const check = indexCheck(run, index);
+  if (check === "replay") return { state: run, outcome: viewRadar(run, photo), changed: false };
+  if (check === "out-of-order" || !run.current) return { error: "out-of-order" };
+  if (!photo.suspects.some((s) => s.id === playerId)) return { error: "unknown-player" };
+  if (currentMoves(run).includes(playerId)) return { error: "repeated" };
+  const hit = playerId === run.current.id;
+  const lost = !hit && currentMoves(run).length + 1 >= MAX_GUESSES;
+  const state = applyMove(run, playerId, { hit, lost }, next === null ? null : { id: next });
+  return { state, outcome: viewRadar(state, photo), changed: true };
 }
+
+export const isRadarRun = (value: unknown): value is RadarRun =>
+  isPlayerStreak(value, (m) => Number.isInteger(m), (c) => !!c && typeof c === "object");
 
 // ---------------------------------------------------------------------------------------------------------
 // Buscador
