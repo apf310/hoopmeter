@@ -5,7 +5,7 @@
 // no pierde nada y la partida sigue al volver (en esta pestaña). Solo pinta lo que devuelve el servidor.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { CLUE_LABEL, CLUE_ORDER, clueText, MAX_GUESSES, NEAR, type Clue, type ClueKey, type GuessRow, type PublicSuspect, type RadarView } from "@/lib/adivina";
-import { cheerText, MINIJUEGOS_RUN_PREFIX, scoreToBeat, type Minigame, type TopPeriod } from "@/lib/minijuegos";
+import { cheerText, scoreToBeat, type Minigame, type TopPeriod } from "@/lib/minijuegos";
 import { playSound } from "@/lib/minijuegos-sound";
 import { useDeviceRecords } from "@/lib/minijuegos-store";
 import { cn } from "@/lib/utils";
@@ -17,11 +17,11 @@ import { FreePlay, GameHud, HudPips } from "../cabinet/GameHud";
 import { GameOver } from "../cabinet/GameOver";
 import { PixelArrow } from "../cabinet/icons";
 import { PixelText } from "../cabinet/PixelText";
-import { CaughtBanner, EscapedCard } from "../cabinet/PlayerReveal";
+import { CaughtBanner, EscapedCard, StreakBurst } from "../cabinet/PlayerReveal";
 import { useArcadeKeys } from "../cabinet/use-arcade-keys";
 import { PlayerSearch, TeamMark } from "../PlayerSearch";
 import { RadarHuella } from "../RadarHuella";
-import { useMinigameRun, usePlayerList } from "../use-run";
+import { hasSavedRun, useMinigameRun, usePlayerList } from "../use-run";
 import { useTopBoard } from "../use-top-board";
 
 /** "¡PREPARADO!" antes del primer jugador. */
@@ -223,7 +223,7 @@ export function RadarGame({ game }: { game: Minigame }) {
             {view.radar ? <RadarHuella key={first} radar={view.radar} /> : <div aria-hidden className="size-full bg-cab-line/40" />}
           </div>
           <p className="hidden text-center font-crt text-[19px] leading-none text-cab-mute lg:block">40 en el centro · 99 en el borde · discontinua: la mitad de la liga</p>
-          {caught !== null && <Burst key={caught} streak={caught} />}
+          {caught !== null && <StreakBurst key={caught} streak={caught} />}
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
@@ -251,29 +251,6 @@ export function RadarGame({ game }: { game: Minigame }) {
         </div>
       </section>
     </ArcadeScreen>
-  );
-}
-
-function hasSavedRun(id: string): boolean {
-  try {
-    return sessionStorage.getItem(`${MINIJUEGOS_RUN_PREFIX}${id}`) !== null;
-  } catch {
-    return false;
-  }
-}
-
-/** "+1" (y "¡RACHA!") en verde encima del radar nuevo. */
-function Burst({ streak }: { streak: number }) {
-  const cheer = cheerText(streak);
-  return (
-    <span aria-hidden className="cab-float pointer-events-none absolute inset-x-0 top-[30%] z-10 flex flex-col items-center gap-2.5 font-press leading-none">
-      <span className="cab-outline text-[40px] text-cab-green lg:text-[64px]">+1</span>
-      {cheer && (
-        <span className="cab-outline text-[14px] text-cab-yellow lg:text-[22px]">
-          <PixelText>{cheer}</PixelText>
-        </span>
-      )}
-    </span>
   );
 }
 

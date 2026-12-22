@@ -216,3 +216,12 @@ export function usePlayerList<T>(game: Minigame, day: string | null): { list: T[
   }, [game.id, day]);
   return loaded && loaded.day === day ? { list: loaded.list, failure: loaded.failure } : { list: null, failure: null };
 }
+
+/** En esta pestaña hay una partida a medias de este juego (para seguirla con PRESS START en lugar de empezar otra). */
+export function hasSavedRun(id: string): boolean {
+  try {
+    return sessionStorage.getItem(`${MINIJUEGOS_RUN_PREFIX}${id}`) !== null;
+  } catch {
+    return false;
+  }
+}

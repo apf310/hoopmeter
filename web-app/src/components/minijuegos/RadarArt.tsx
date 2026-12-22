@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { pixelPaths, type PixelPath } from "@/lib/pixel-art";
+import { pixelPaths } from "@/lib/pixel-art";
+import { ArcadeQuestion, Paths } from "./ArcadeQuestion";
 
 // Carátula del Radar (22-dic): LaMelo Ball en caricatura pixel (pedido por el usuario, como LeBron y Curry en
 // `DueloArt`: colores de su equipo y su dorsal, nunca escudos ni logos), el radar de siempre y una interrogación de
@@ -60,42 +61,6 @@ const LAMELO = pixelPaths(
   12,
 );
 
-// La interrogación: contorno oscuro, amarillo con brillo arriba y naranja en el canto de abajo
-const QUESTION = [
-  "..kkkkkk..",
-  ".kkwwyykk.",
-  "kkwyyyyykk",
-  "kwyykkyyok",
-  "kyokkkkyok",
-  "kkkkkkyyok",
-  "...kkyyokk",
-  "...kyyokk.",
-  "...kyokk..",
-  "...kyok...",
-  "...kkkk...",
-  "...kwyk...",
-  "...kyok...",
-  "...kkkk...",
-];
-const Q_X = 50;
-const Q_Y = 8;
-const Q_MAIN = pixelPaths(QUESTION, { k: "#1a0a00", w: "#fff6c0", y: "#ffcc00", o: "#ff8a00" }, Q_X, Q_Y);
-// Relieve: la misma figura dos veces detrás, desplazada en diagonal, en el turquesa de LaMelo
-const solid = (fill: string, dx: number) => pixelPaths(QUESTION.map((row) => row.replace(/[^.]/g, "x")), { x: fill }, Q_X + dx, Q_Y + dx);
-const Q_DEPTH = solid("#003c46", 2);
-const Q_EDGE = solid("#00a3b4", 1);
-
-// Destellos de 3×3 alrededor de la interrogación
-const SPARKS = [
-  [47, 6],
-  [60, 3],
-  [60, 21],
-  [47, 22],
-] as const;
-const spark = (x: number, y: number) => `M${x + 1} ${y}h1v3h-1z M${x} ${y + 1}h1v1h-1z M${x + 2} ${y + 1}h1v1h-1z`;
-
-const Paths = ({ paths }: { paths: readonly PixelPath[] }) => paths.map(({ fill, d }) => <path key={fill} d={d} fill={fill} />);
-
 export function RadarArt() {
   return (
     <>
@@ -113,14 +78,8 @@ export function RadarArt() {
         <rect className="demo-seq" style={at(4)} x="20" y="26" width="2" height="2" />
         <rect className="demo-seq" style={at(5)} x="22" y="13" width="2" height="2" />
       </g>
-      <g className="demo-up">
-        <Paths paths={Q_DEPTH} />
-        <Paths paths={Q_EDGE} />
-        <Paths paths={Q_MAIN} />
-      </g>
-      {SPARKS.map(([x, y], i) => (
-        <path key={i} className="demo-seq" style={at(i * 2)} d={spark(x, y)} fill={i % 2 ? "#ffcc00" : "#fff6c0"} />
-      ))}
+      {/* Relieve en el turquesa de LaMelo */}
+      <ArcadeQuestion edge="#00a3b4" depth="#003c46" />
     </>
   );
 }

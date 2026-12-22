@@ -26,6 +26,7 @@ import {
   STAR_SALARY,
   TARGET_MIN_SEASONS,
   targetCandidates,
+  teamEnds,
   TEAMS_MOVE,
   viewCarrera,
   type CarreraPhoto,
@@ -298,12 +299,15 @@ describe("carrera", () => {
     assert.equal(next.left, MAX_MOVES);
   });
 
-  it("ver los equipos gasta una jugada, una vez por jugador y nunca la última", () => {
+  it("ver los equipos gasta una jugada, una vez por jugador y nunca la última; solo el primero y el último", () => {
     const run = play([TEAMS_MOVE]);
     const view = viewCarrera(run, photo());
     assert.equal(view.withTeams, true);
     assert.equal(view.left, MAX_MOVES - 1);
     assert.equal(view.teams?.length, 7);
+    assert.deepEqual(view.teams?.[0], [{ id: 1, abbr: "OKC", gp: null }]);
+    assert.deepEqual(view.teams?.[6], [{ id: 1, abbr: "OKC", gp: null }]);
+    assert.deepEqual(view.teams?.slice(1, 6), [null, null, null, null, null], "las temporadas de en medio siguen ocultas");
     assert.deepEqual(view.clues, [], "ver los equipos no destapa pistas");
     assert.deepEqual(playCarrera(run, photo(), 1, TEAMS_MOVE, null), { error: "repeated" });
     assert.deepEqual(playCarrera(play([2, 3, 4, 5, 6]), photo(), 5, TEAMS_MOVE, null), { error: "last-move" });
@@ -318,6 +322,24 @@ describe("carrera", () => {
     assert.equal(view.answer?.id, 1);
     assert.equal(view.clues.length, CLUE_ORDER.length);
     assert.equal(view.teams?.length, 7);
+    assert.ok(view.teams?.every((t) => t !== null && t.length > 0), "al perder, todos");
+  });
+
+  it("primer y último equipo: el primero de su primera temporada y el último de la última, nada de en medio", () => {
+    const sea = { id: 9, abbr: "SEA", gp: 70 };
+    const okc = { id: 1, abbr: "OKC", gp: null };
+    const gsw = { id: 2, abbr: "GSW", gp: 20 };
+    const phx = { id: 3, abbr: "PHX", gp: 30 };
+    const hou = { id: 4, abbr: "HOU", gp: null };
+    // Empieza en SEA y le traspasan en su primera temporada; acaba en HOU tras un traspaso en la última
+    assert.deepEqual(teamEnds([{ teams: [sea, okc] }, { teams: [gsw] }, { teams: [phx, hou] }]), [[sea], null, [hou]]);
+    // Sin equipo conocido en las puntas: la temporada más cercana que lo tenga
+    assert.deepEqual(teamEnds([{ teams: [] }, { teams: [okc] }, { teams: [gsw] }, { teams: [] }]), [null, [okc], [gsw], null]);
+    // Toda la carrera en un equipo: el mismo en las dos puntas
+    assert.deepEqual(teamEnds([{ teams: [okc] }, { teams: [okc] }]), [[okc], [okc]]);
+    // Una sola temporada con datos y traspaso: los dos
+    assert.deepEqual(teamEnds([{ teams: [] }, { teams: [gsw, phx] }]), [null, [gsw, phx]]);
+    assert.deepEqual(teamEnds([{ teams: [] }]), [null]);
   });
 
   it("sin más jugadores que sacar, se acaba con la racha entera", () => {

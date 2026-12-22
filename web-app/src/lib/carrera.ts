@@ -3,7 +3,7 @@
 //
 // Se ve la carrera de un jugador temporada a temporada (edad, partidos, puntos, rebotes y asistencias), sin nombre ni
 // equipos, y hay 6 jugadas: cada fallo destapa una pista (posición y altura, país, draft, palmarés e iniciales) y ver
-// sus equipos gasta una. Acertar suma 1 a la racha y trae otro (mitad leyendas y mitad figuras en activo, siempre con
+// su primer y su último equipo gasta una (23-dic: antes, todos; era demasiado fácil). Acertar suma 1 a la racha y trae otro (mitad leyendas y mitad figuras en activo, siempre con
 // cinco temporadas o más); quedarse sin jugadas acaba la partida. El jugador en curso, su carrera y sus pistas viven en
 // el servidor (`carrera-store.ts`).
 //
@@ -402,13 +402,33 @@ export function clueText(key: ClueKey, profile: Profile): string {
   }
 }
 
+/** Los equipos de cada temporada; null = aún oculto. */
+export type SeasonTeamsView = (CareerTeam[] | null)[];
+
+/**
+ * Lo que se ve al gastar una jugada en sus equipos: solo con el que empezó (el primero de su primera temporada) y con el
+ * que acabó o sigue (el último de la última), cada uno en su temporada; las demás, ocultas. Si en una punta no se sabe el
+ * equipo, la temporada más cercana que lo tenga.
+ */
+export function teamEnds(seasons: readonly Pick<CareerSeason, "teams">[]): SeasonTeamsView {
+  const out: SeasonTeamsView = seasons.map(() => null);
+  const first = seasons.findIndex((s) => s.teams.length > 0);
+  if (first < 0) return out;
+  const last = seasons.findLastIndex((s) => s.teams.length > 0);
+  const start = seasons[first].teams[0];
+  const end = seasons[last].teams.at(-1)!;
+  out[first] = [start];
+  out[last] = first === last && start.id !== end.id ? [start, end] : [end];
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Partida: racha de jugadores (`racha.ts`)
 
-/** Jugadas con cada jugador: decir uno o ver sus equipos (que gasta una). */
+/** Jugadas con cada jugador: decir uno o ver su primer y su último equipo (que gasta una). */
 export const MAX_MOVES = 6;
 
-/** La jugada de ver los equipos (las demás son el id del jugador que se dice). */
+/** La jugada de ver su primer y su último equipo (las demás son el id del jugador que se dice). */
 export const TEAMS_MOVE = "teams";
 export type Move = number | typeof TEAMS_MOVE;
 
@@ -429,8 +449,11 @@ export type CarreraView = {
   current: string;
   /** La carrera del jugador en curso, sin equipos; null si ya no quedan. */
   seasons: PublicSeason[] | null;
-  /** Sus equipos, temporada a temporada (en el orden de la carrera), al verlos o al perder. */
-  teams: CareerTeam[][] | null;
+  /**
+   * Sus equipos, temporada a temporada (en el orden de la carrera; null = oculta): al gastar la jugada, solo el primero
+   * y el último (`teamEnds`); al perder, todos.
+   */
+  teams: SeasonTeamsView | null;
   /** Las pistas destapadas del jugador en curso: una por fallo (todas al perder). */
   clues: RevealedClue[];
   /** Los intentos con el jugador en curso. */
@@ -439,7 +462,7 @@ export type CarreraView = {
   left: number;
   /** Jugadas de toda la partida: el número de la siguiente. */
   moves: number;
-  /** Ha visto los equipos del jugador en curso. */
+  /** Ha visto el primer y el último equipo del jugador en curso. */
   withTeams: boolean;
   /** Jugadores acertados: la racha. */
   score: number;
@@ -466,7 +489,7 @@ export function viewCarrera(run: CarreraRun, photo: CarreraPhoto): CarreraView {
     day: run.day,
     current: photo.current,
     seasons: current ? current.seasons.map(({ season, age, gp, pts, reb, ast }) => ({ season, age, gp, pts, reb, ast })) : null,
-    teams: current && (withTeams || run.over) ? current.seasons.map((s) => s.teams) : null,
+    teams: !current ? null : run.over ? current.seasons.map((s) => s.teams) : withTeams ? teamEnds(current.seasons) : null,
     clues: current ? CLUE_ORDER.slice(0, shown).map((key) => ({ key, text: clueText(key, current.profile) })) : [],
     guesses,
     left: Math.max(0, MAX_MOVES - moves.length),
@@ -482,7 +505,7 @@ export function viewCarrera(run: CarreraRun, photo: CarreraPhoto): CarreraView {
 export type MoveError = "out-of-order" | "unknown-player" | "repeated" | "last-move";
 
 /**
- * Jugada `index`: decir un jugador (`move` = su id) o ver los equipos (`TEAMS_MOVE`). Lo decide el servidor: una jugada
+ * Jugada `index`: decir un jugador (`move` = su id) o ver su primer y su último equipo (`TEAMS_MOVE`). Lo decide el servidor: una jugada
  * ya hecha devuelve lo que hay (`changed` false); ni un jugador que no está en la lista, ni uno ya dicho con este jugador,
  * ni ver los equipos dos veces (o con la última jugada) gastan nada. `next` = el siguiente si acierta (null = no quedan).
  */
