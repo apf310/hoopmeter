@@ -2,7 +2,7 @@ import { RADAR_KEYS, type Radar } from "@/lib/adivina";
 import { RADAR_LABEL, RATING_MIDDLE, ratingShare, tierOf } from "@/lib/player-profile";
 import { cn } from "@/lib/utils";
 
-const W = 400;
+const W = 440;
 const H = 312;
 const CX = W / 2;
 const CY = 160;
@@ -26,8 +26,9 @@ function labelAt(i: number): { x: number; y: number; anchor: "start" | "middle" 
 }
 
 /**
- * Adivina el jugador (Tarea 8.3): el radar del jugador del día sin nombre ni colores de equipo (todo en naranja), con
- * la misma escala que la ficha (40 en el centro, 99 en el borde) y la mitad de la rotación de referencia.
+ * El Radar de la recreativa (Tareas 8.3 y 8B.2c): el radar del jugador sin nombre ni colores de equipo (en el naranja del
+ * fósforo), con la misma escala que la ficha (40 en el centro, 99 en el borde) y la mitad de la rotación de referencia.
+ * Letra de la recreativa: VT323 en los nombres, Press Start 2P en las cifras (con el color de su nivel).
  */
 export function RadarHuella({ radar, className }: { radar: Radar; className?: string }) {
   const shares = RADAR_KEYS.map((k) => ratingShare(radar[k]));
@@ -36,10 +37,10 @@ export function RadarHuella({ radar, className }: { radar: Radar; className?: st
     <svg
       viewBox={`0 0 ${W} ${H}`}
       role="img"
-      aria-label={`Radar del jugador del día: ${RADAR_KEYS.map((k) => `${RADAR_LABEL[k]} ${radar[k]}`).join(", ")}`}
+      aria-label={`Radar del jugador: ${RADAR_KEYS.map((k) => `${RADAR_LABEL[k]} ${radar[k]}`).join(", ")}`}
       className={cn("h-auto w-full", className)}
     >
-      <g fill="none" stroke="#334155" strokeOpacity={0.8}>
+      <g fill="none" stroke="#27304a">
         {RINGS.map((ring) => (
           <polygon key={ring} points={polygon(RADAR_KEYS.map(() => ring))} />
         ))}
@@ -48,23 +49,23 @@ export function RadarHuella({ radar, className }: { radar: Radar; className?: st
           return <line key={k} x1={CX} y1={CY} x2={x} y2={y} />;
         })}
       </g>
-      <polygon points={polygon(middle)} fill="none" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1.5} />
+      <polygon points={polygon(middle)} fill="none" stroke="#8f9cb8" strokeDasharray="4 4" strokeWidth={1.5} />
       {/* La huella: entra creciendo desde el centro */}
       <g className="origin-[200px_160px] animate-in fade-in zoom-in-50 duration-500 ease-out motion-reduce:animate-none">
-        <polygon points={polygon(shares)} fill="#f97316" fillOpacity={0.32} stroke="#fb923c" strokeWidth={2.5} strokeLinejoin="round" />
+        <polygon points={polygon(shares)} fill="#ff6b00" fillOpacity={0.34} stroke="#ff8f1f" strokeWidth={2.5} strokeLinejoin="round" />
         {shares.map((s, i) => {
           const [x, y] = point(i, s);
-          return <circle key={RADAR_KEYS[i]} cx={x} cy={y} r={3.5} fill="#fb923c" />;
+          return <rect key={RADAR_KEYS[i]} x={x - 4} y={y - 4} width={8} height={8} fill="#ffcc00" stroke="#000" strokeWidth={1.5} />;
         })}
       </g>
       {RADAR_KEYS.map((k, i) => {
         const { x, y, anchor } = labelAt(i);
         return (
-          <text key={k} x={x} y={y} textAnchor={anchor} className="font-display uppercase">
-            <tspan x={x} fontSize={12} fontWeight={600} letterSpacing="0.08em" fill="#cbd5e1">
+          <text key={k} x={x} y={y} textAnchor={anchor}>
+            <tspan x={x} fontSize={18} fill="#fff6e0" className="font-crt">
               {RADAR_LABEL[k]}
             </tspan>
-            <tspan x={x} dy={22} fontSize={22} fontWeight={800} fill={tierOf(radar[k]).color}>
+            <tspan x={x} dy={23} fontSize={16} fill={tierOf(radar[k]).color} className="font-press">
               {radar[k]}
             </tspan>
           </text>

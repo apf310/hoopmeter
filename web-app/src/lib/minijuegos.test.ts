@@ -230,7 +230,8 @@ describe("dentro de la recreativa", () => {
   it("el cristal enseña el menú y los juegos que ya van dentro; el resto, con su página", () => {
     assert.equal(cabinetScreen("/minijuegos"), "menu");
     assert.equal(cabinetScreen("/minijuegos/mas-o-menos"), mas);
-    assert.equal(cabinetScreen("/minijuegos/radar"), null);
+    assert.equal(cabinetScreen("/minijuegos/radar"), minigameOf("radar"));
+    assert.equal(cabinetScreen("/minijuegos/tiro-ciego"), null);
     assert.equal(cabinetScreen("/minijuegos/no-existe"), null);
     assert.equal(cabinetScreen("/"), null);
   });

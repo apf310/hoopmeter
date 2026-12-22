@@ -188,7 +188,7 @@ export const FEATURED_GAME: MinigameId = "82-0";
 export const minigamePath = (id: MinigameId) => `/minijuegos/${id}`;
 
 /** Los que ya se juegan dentro de la recreativa; los demás listos siguen con su página de antes (`GameFrame`). */
-export const CABINET_GAMES: readonly MinigameId[] = ["mas-o-menos"];
+export const CABINET_GAMES: readonly MinigameId[] = ["mas-o-menos", "radar"];
 
 /** Qué enseña el cristal en una dirección del portal: el menú, un juego o nada (esa página va sin el mueble). */
 export function cabinetScreen(path: string): "menu" | Minigame | null {

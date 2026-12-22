@@ -4,10 +4,12 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import type { MinigameId } from "@/lib/minijuegos";
 import { cn } from "@/lib/utils";
 import { DueloArt } from "./DueloArt";
+import { RadarArt } from "./RadarArt";
 
 // Dibujos pixel de los 10 cartuchos del portal (Tarea 8B.1), los del prototipo aprobado el 17-dic: 64×40 "píxeles" sin
 // suavizado. Propios: ningún logo, ni de la NBA ni de equipos, ni caras reales (eso es de los juegos de cancha), salvo
-// la carátula de ¿Más o menos? (`DueloArt`: LeBron y Curry en caricatura pixel, pedida por el usuario el 22-dic).
+// las carátulas de ¿Más o menos? (`DueloArt`: LeBron y Curry) y del Radar (`RadarArt`: LaMelo Ball), en caricatura
+// pixel y pedidas por el usuario el 22-dic.
 // Los patrones y piezas reutilizadas llevan un prefijo único por dibujo (`useId`): dos cartuchos iguales en la misma
 // página (el destacado y el del mosaico) no se pisan.
 // Las clases `demo-*` los mueven solo dentro de la vista previa de la recreativa (`.cab-demo`, `cabinet/cabinet.css`): en
@@ -45,18 +47,7 @@ const ART: Record<MinigameId, (p: string) => ReactNode> = {
       <use href={`#${p}hrt-t`} x="42" y="34" fill="#ef4444" /><use className="demo-blink" href={`#${p}hrt-t`} x="49" y="34" fill="#ef4444" /><use href={`#${p}hrt-t`} x="56" y="34" fill="#3b4459" />
     </>
   ),
-  "radar": () => (
-    <>
-      <rect width="64" height="40" fill="#0f1a2e" />
-      <g fill="#1c2a44"><rect x="5" y="13" width="6" height="1" /><rect x="4" y="14" width="8" height="7" /><rect x="6" y="21" width="4" height="2" /><rect x="2" y="23" width="12" height="2" /><rect x="1" y="25" width="14" height="15" /></g>
-      <polygon points="32,4 46,12 46,28 32,36 18,28 18,12" fill="#16243d" stroke="#2a3548" strokeWidth="1" />
-      <polygon points="32,12 39,16 39,24 32,28 25,24 25,16" fill="none" stroke="#2a3548" strokeWidth="1" />
-      <path d="M32 4V36M18 12L46 28M46 12L18 28" stroke="#2a3548" strokeWidth="1" fill="none" />
-      <polygon className="demo-pulse" points="32,6 43,14 41,26 32,31 21,27 23,14" fill="#fe6e00" fillOpacity=".55" stroke="#fe6e00" strokeWidth="1" />
-      <g fill="#fbbf24"><rect className="demo-seq" style={at(0)} x="31" y="5" width="2" height="2" /><rect className="demo-seq" style={at(1)} x="42" y="13" width="2" height="2" /><rect className="demo-seq" style={at(2)} x="40" y="25" width="2" height="2" /><rect className="demo-seq" style={at(3)} x="31" y="30" width="2" height="2" /><rect className="demo-seq" style={at(4)} x="20" y="26" width="2" height="2" /><rect className="demo-seq" style={at(5)} x="22" y="13" width="2" height="2" /></g>
-      <g className="demo-blink" transform="translate(51 12) scale(2)" fill="#f4f1ea"><rect x="1" width="3" height="1" /><rect y="1" width="1" height="1" /><rect x="4" y="1" width="1" height="2" /><rect x="3" y="3" width="1" height="1" /><rect x="2" y="4" width="1" height="2" /><rect x="2" y="7" width="1" height="1" /></g>
-    </>
-  ),
+  "radar": () => <RadarArt />,
   "carrera-oculta": (p) => (
     <>
       <defs>

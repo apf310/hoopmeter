@@ -66,3 +66,23 @@ export function FreePlay({ full = false }: { full?: boolean }) {
     </>
   );
 }
+
+/** Lo que queda (intentos, vidas) en bloques: llenos los que quedan, en rojo el último. */
+export function HudPips({ label, left, total }: { label: string; left: number; total: number }) {
+  return (
+    <>
+      <span className={cn(LABEL, "text-white")}>
+        <PixelText>{label}</PixelText>
+      </span>
+      <span role="img" aria-label={`Quedan ${left} de ${total}`} className="flex h-[18px] items-center gap-[3px] lg:h-6 lg:gap-1 lg:low:h-5">
+        {Array.from({ length: total }, (_, i) => (
+          <span
+            key={i}
+            aria-hidden
+            className={cn("h-full w-[7px] border border-black lg:w-2.5", i < left ? (left === 1 ? "cab-blink-fast bg-cab-red" : "bg-cab-yellow") : "bg-cab-line")}
+          />
+        ))}
+      </span>
+    </>
+  );
+}

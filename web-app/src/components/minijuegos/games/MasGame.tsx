@@ -18,11 +18,11 @@ import { ArcadeScreen } from "../cabinet/ArcadeScreen";
 import { useCabinet } from "../cabinet/cabinet-context";
 import type { Control } from "../cabinet/ControlLegend";
 import { FreePlay, GameHud, HudTimer } from "../cabinet/GameHud";
+import { GameIntro } from "../cabinet/GameIntro";
 import { GameOver } from "../cabinet/GameOver";
 import { PixelArrow } from "../cabinet/icons";
 import { PixelText } from "../cabinet/PixelText";
 import { useArcadeKeys } from "../cabinet/use-arcade-keys";
-import { CartArt } from "../CartArt";
 import { useMinigameRun } from "../use-run";
 import { useTopBoard } from "../use-top-board";
 
@@ -261,54 +261,25 @@ const RULES = [
   { big: "+1", text: "Por acierto seguido" },
 ] as const;
 
-// En una pantalla ancha (el escritorio o el móvil tumbado) no cabe en columna: la demo a un lado y el resto al otro,
-// con PRESS START siempre a la vista. En columna, el contenedor del texto no existe (`contents`)
-const BESIDE =
-  "flat:grid flat:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] flat:content-center flat:items-center flat:gap-x-6 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:content-center lg:items-center lg:gap-x-12";
-const BESIDE_TEXT = "flat:flex flat:flex-col flat:items-center flat:gap-3 lg:flex lg:flex-col lg:items-center lg:gap-5 lg:low:gap-4";
-
 function Ready({ warming, resume, failure, notice, onStart }: { warming: boolean; resume: boolean; failure: string | null; notice: string | null; onStart: () => void }) {
   return (
-    <section aria-label="Cómo se juega" className={cn("flex flex-1 flex-col items-center justify-center gap-5 text-center", BESIDE)}>
-      <div className="cab-demo w-full max-w-[300px] flat:justify-self-center lg:max-w-[420px] lg:justify-self-end lg:low:max-w-[330px]">
-        <CartArt game="mas-o-menos" className="aspect-[8/5] bg-black" />
-        <span aria-hidden className="cab-roll" />
-      </div>
-      <div className={cn("contents", BESIDE_TEXT)}>
-        <p className="max-w-2xl font-crt text-[21px] leading-[1.1] text-cab-ink flat:text-[18px] lg:text-[26px]">
+    <GameIntro
+      game="mas-o-menos"
+      text={
+        <>
           Te damos la cifra de un jugador. <span className="text-cab-yellow">¿La del otro es más o menos?</span> Salarios, media Hoopmeter y promedios de puntos, rebotes y
           asistencias: cada vez, más difíciles.
-        </p>
-        <ul className="grid w-full max-w-2xl grid-cols-3 gap-2 lg:gap-4">
-          {RULES.map((rule) => (
-            <li key={rule.text} className="flex flex-col items-center gap-2 border-2 border-cab-line bg-black/40 px-1.5 py-2.5 flat:py-1.5 lg:py-3.5">
-              <span className="cab-glow font-press text-[20px] leading-none text-cab-cyan lg:text-[28px]">{rule.big}</span>
-              <span className="font-crt text-[17px] leading-none text-cab-ink lg:text-[20px]">{rule.text}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="hidden font-crt text-[18px] leading-none text-cab-mute lg:block">{CATEGORY_ORDER.map((c) => CATEGORIES[c].short).join(" · ")}</p>
-
-        <div className="flex min-h-16 w-full max-w-md flex-col items-center justify-center gap-3">
-          {warming ? (
-            <p role="status" className="cab-blink cab-glow font-press text-[18px] leading-none text-cab-yellow lg:text-[26px]">
-              ¡PREPARADO!
-            </p>
-          ) : (
-            <button type="button" onClick={onStart} className="cab-start flex h-14 w-full items-center justify-center gap-3 font-press text-[16px] leading-none outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cab-cyan lg:h-16 lg:text-[22px]">
-              <PixelArrow to="right" className="cab-blink size-[10px] lg:size-[14px]" />
-              <span className="cab-start-text">{failure ? "REINTENTAR" : resume ? "CONTINUAR" : "PRESS START"}</span>
-              <PixelArrow to="left" className="cab-blink size-[10px] lg:size-[14px]" />
-            </button>
-          )}
-        </div>
-        {(failure || notice || resume) && (
-          <p role={failure ? "alert" : undefined} className={cn("max-w-md font-crt text-[19px] leading-tight", failure ? "text-cab-red" : notice ? "text-cab-yellow" : "text-cab-mute")}>
-            {failure ?? notice ?? "Tu partida sigue con la pregunta siguiente."}
-          </p>
-        )}
-      </div>
-    </section>
+        </>
+      }
+      rules={RULES}
+      extra={CATEGORY_ORDER.map((c) => CATEGORIES[c].short).join(" · ")}
+      warming={warming}
+      resume={resume}
+      resumeNote="Tu partida sigue con la pregunta siguiente."
+      failure={failure}
+      notice={notice}
+      onStart={onStart}
+    />
   );
 }
 
