@@ -15,7 +15,7 @@ const SCREENS: Partial<Record<MinigameId, typeof RadarGame>> = {
   "3x3": GridGame,
 };
 
-/** La pantalla de un juego del portal (Tarea 8B.2): cada uno con su tablero dentro del marco común (`GameFrame`). */
+/** La pantalla de un juego del portal (Tarea 8B.2): los de la recreativa (`CABINET_GAMES`), con `ArcadeScreen`; el resto, dentro de `GameFrame`. */
 export function MinigameScreen({ id }: { id: MinigameId }) {
   const game = minigameOf(id);
   const Screen = SCREENS[id];

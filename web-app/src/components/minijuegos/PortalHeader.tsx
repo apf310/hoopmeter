@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { UserAvatar } from "@/components/account/UserAvatar";
 import { LogoMark } from "@/components/layout/LogoMark";
 import { appReturnPath } from "@/components/layout/portal-return";
@@ -13,16 +12,14 @@ import { PixelArrowLeft, PixelCrown, PixelLogo } from "./PixelLogo";
 import { pxButton, pxTag, PX_FOCUS } from "./ui";
 
 /** La cuenta se abre desde el portal (en el móvil no tiene pestaña) y vuelve a él. */
-const ACCOUNT_HREF = `/cuenta?volver=${encodeURIComponent(PORTAL_PATH)}`;
+export const ACCOUNT_HREF = `/cuenta?volver=${encodeURIComponent(PORTAL_PATH)}`;
 
 /**
- * Cabecera del portal de Minijuegos (Tarea 8B.1): "← Volver a Hoopmeter" con el logo de la app (a la página de la que se
- * vino), el logo pixel con "MINIJUEGOS" y tu alias con la insignia de Fundador, o "Entrar". En el móvil, el título va en
- * una segunda fila y solo en la portada del portal.
+ * Cabecera de las páginas de cada juego (Tarea 8B.1): "← Volver a Hoopmeter" con el logo de la app (a la página de la que
+ * se vino), el logo pixel con "MINIJUEGOS" (en escritorio) y tu alias con la insignia de Fundador, o "Entrar". El menú y
+ * los juegos que ya van dentro de la recreativa no la llevan: tienen la marquesina del mueble (`cabinet/Cabinet.tsx`).
  */
 export function PortalHeader() {
-  const pathname = usePathname();
-  const home = pathname === PORTAL_PATH;
   return (
     <header className="flex flex-col gap-4 px-4 pt-[calc(1rem+env(safe-area-inset-top))] md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center md:gap-6 md:px-10 md:pt-7">
       <div className="flex items-center justify-between gap-2 md:contents">
@@ -37,38 +34,22 @@ export function PortalHeader() {
           <AccountChip />
         </div>
       </div>
-      <Brand home={home} className={cn(!home && "hidden md:flex")} />
+      <Brand />
     </header>
   );
 }
 
-/** Logo pixel, "HOOPMETER //" y "MINIJUEGOS": el título de la portada; en las páginas de cada juego, el enlace a ella. */
-function Brand({ home, className }: { home: boolean; className?: string }) {
-  const Title = home ? "h1" : "p";
-  const content = (
-    <>
-      <PixelLogo label={false} className="h-[54px] w-[60px] md:h-[72px] md:w-20 md:drop-shadow-[4px_4px_0_#000]" />
+/** Logo pixel, "HOOPMETER //" y "MINIJUEGOS": el enlace a la portada del portal. */
+function Brand() {
+  return (
+    <Link href={PORTAL_PATH} aria-label="Minijuegos: portada del portal" className={cn("hidden items-center gap-[18px] md:order-2 md:flex", PX_FOCUS)}>
+      <PixelLogo label={false} className="h-[72px] w-20 drop-shadow-[4px_4px_0_#000]" />
       <span className="flex min-w-0 flex-col gap-2">
         <span className="font-score text-[11px] font-bold tracking-[0.25em] text-px-ink">
           HOOP<span className="text-orange-500">METER</span> <span className="text-px-mute">{"//"}</span>
         </span>
-        <Title className="m-0 font-pixel text-[30px] font-bold leading-none text-px-orange [text-shadow:3px_3px_0_#000] md:text-[42px] md:[text-shadow:4px_4px_0_#000]">
-          MINIJUEGOS
-        </Title>
-        {home && (
-          <span className="flex flex-wrap gap-2 md:hidden">
-            <span className={pxTag("gold", "px-[7px] py-1 text-[11px]")}>Modo libre</span>
-            <span className={pxTag("mute", "px-[7px] py-1 text-[11px]")}>Sin límite diario</span>
-          </span>
-        )}
+        <span className="font-pixel text-[42px] font-bold leading-none text-px-orange [text-shadow:4px_4px_0_#000]">MINIJUEGOS</span>
       </span>
-    </>
-  );
-  const box = cn("flex items-center gap-3.5 md:order-2 md:gap-[18px]", className);
-  if (home) return <div className={box}>{content}</div>;
-  return (
-    <Link href={PORTAL_PATH} aria-label="Minijuegos: portada del portal" className={cn(box, PX_FOCUS)}>
-      {content}
     </Link>
   );
 }

@@ -60,6 +60,8 @@ export function useMinigameRun<V extends { finished: boolean }>(
   const key = `${MINIJUEGOS_RUN_PREFIX}${game.id}`;
   const [state, setState] = useState<State<V>>(INITIAL);
   const busy = useRef(false);
+  // Una partida que se está cerrando (al salir a mitad) o retomando: la nueva espera a que su racha quede apuntada
+  const settling = useRef<Promise<void> | null>(null);
   // Las partidas ya apuntadas en tu récord (al volver a una acabada no se celebra otra vez)
   const counted = useRef(new Set<string>());
   const hooks = useRef({ resultOf, movesOf });
@@ -102,6 +104,7 @@ export function useMinigameRun<V extends { finished: boolean }>(
 
   /** Partida nueva; devuelve su primera vista (null si no se ha podido: el error queda en `error`). */
   const start = useCallback(async (): Promise<V | null> => {
+    if (settling.current) await settling.current;
     if (busy.current) return null;
     busy.current = true;
     setState((s) => ({ ...s, phase: "loading", error: null, notice: null }));
@@ -129,7 +132,7 @@ export function useMinigameRun<V extends { finished: boolean }>(
     }
     busy.current = true;
     queueMicrotask(() => setState((s) => ({ ...s, phase: "loading" })));
-    getRun<V>(game.id, saved)
+    settling.current = getRun<V>(game.id, saved)
       .then((reply) => {
         busy.current = false;
         if (reply.run && reply.view) {
@@ -145,6 +148,9 @@ export function useMinigameRun<V extends { finished: boolean }>(
         writeRun(key, null);
         if (autoStart) void start();
         else setState((s) => ({ ...INITIAL, saves: s.saves, error: errorText(error) }));
+      })
+      .finally(() => {
+        settling.current = null;
       });
   }, [autoStart, game.id, key, settle, start]);
 
@@ -171,7 +177,27 @@ export function useMinigameRun<V extends { finished: boolean }>(
     [game.id, key, settle, state.run]
   );
 
-  return { ...state, start, move };
+  /**
+   * Salir a mitad: se vuelve a pedir la partida y el servidor da por fallada la pregunta que estaba en pantalla, así la
+   * racha que llevabas queda apuntada. `delay` = lo que falta para que corra el reloj de la siguiente. Sin conexión, se
+   * arregla al volver (el número de la partida sigue en la pestaña).
+   */
+  const leave = useCallback(
+    (delay: number) => {
+      const run = state.run;
+      if (!run || !state.view || state.view.finished || settling.current) return;
+      settling.current = new Promise((resolve) => setTimeout(resolve, delay))
+        .then(() => getRun<V>(game.id, run))
+        .then((reply) => settle(reply))
+        .catch(() => undefined)
+        .finally(() => {
+          settling.current = null;
+        });
+    },
+    [game.id, settle, state.run, state.view]
+  );
+
+  return { ...state, start, move, leave };
 }
 
 /** A quién se puede decir en las partidas del día `day` (null mientras llega o sin partida). */

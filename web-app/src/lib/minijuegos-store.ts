@@ -6,7 +6,9 @@
 import { useSyncExternalStore } from "react";
 import {
   keepRecord,
+  MINIJUEGOS_INITIALS_KEY,
   MINIJUEGOS_STORAGE_KEY,
+  parseInitials,
   parseRecords,
   serializeRecords,
   type DeviceRecord,
@@ -70,7 +72,46 @@ export function saveDeviceRecord(id: MinigameId, record: DeviceRecord): boolean 
   return true;
 }
 
-/** "Borrar los datos de este dispositivo". */
+// ---------------------------------------------------------------------------------------------------------
+// Tus tres iniciales, sin cuenta (solo en este dispositivo: el top enseña las del alias)
+
+const initialsListeners = new Set<() => void>();
+// undefined = aún sin leer
+let initials: string | null | undefined;
+
+function initialsSnapshot(): string | null {
+  if (initials === undefined) {
+    try {
+      initials = parseInitials(localStorage.getItem(MINIJUEGOS_INITIALS_KEY));
+    } catch {
+      initials = null;
+    }
+  }
+  return initials;
+}
+
+function subscribeInitials(listener: () => void) {
+  initialsListeners.add(listener);
+  return () => void initialsListeners.delete(listener);
+}
+
+/** Las que pusiste en este dispositivo, o null. */
+export function useDeviceInitials(): string | null {
+  return useSyncExternalStore(subscribeInitials, initialsSnapshot, () => null);
+}
+
+export function saveDeviceInitials(next: string | null) {
+  try {
+    if (next) localStorage.setItem(MINIJUEGOS_INITIALS_KEY, next);
+    else localStorage.removeItem(MINIJUEGOS_INITIALS_KEY);
+  } catch {
+    // Sin almacenamiento: valen para esta visita.
+  }
+  initials = next;
+  initialsListeners.forEach((listener) => listener());
+}
+
+/** "Borrar los datos de este dispositivo": los récords y tus iniciales. */
 export function forgetDeviceRecords() {
   try {
     localStorage.removeItem(MINIJUEGOS_STORAGE_KEY);
@@ -78,4 +119,5 @@ export function forgetDeviceRecords() {
     // Nada que borrar.
   }
   emit({});
+  saveDeviceInitials(null);
 }

@@ -21,12 +21,10 @@ import {
   type TopRow,
 } from "@/lib/minijuegos";
 import { cn } from "@/lib/utils";
-import { errorText, loadProfile, loadTop } from "./game-api";
+import { errorText, loadProfile } from "./game-api";
 import { PixelCrown } from "./PixelLogo";
 import { pxButton, pxPanel, PX_FOCUS } from "./ui";
-
-/** Con sesión en este dispositivo (aunque aún no haya llegado la cuenta): el top lleva tu fila. */
-const hasSession = (account: AccountState) => account.status !== "unknown" && account.status !== "signed-out";
+import { useTopBoard } from "./use-top-board";
 
 export const signInHref = (game: Minigame) => `/cuenta?volver=${encodeURIComponent(minigamePath(game.id))}`;
 
@@ -39,29 +37,9 @@ const founderText = (n: number) => `FUNDADOR ${String(n).padStart(3, "0")}`;
  */
 export function TopPanel({ game, refresh }: { game: Minigame; refresh: number }) {
   const account = useAccount();
-  const known = account.status !== "unknown" && account.status !== "loading";
-  const signedIn = hasSession(account);
   const [period, setPeriod] = useState<TopPeriod>("semana");
   const [profile, setProfile] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const key = `${game.id}|${period}|${signedIn}|${refresh}|${attempt}`;
-  const [loaded, setLoaded] = useState<{ key: string; board: TopBoard | null; failure: string | null }>({ key: "", board: null, failure: null });
-
-  useEffect(() => {
-    if (!known) return;
-    let cancelled = false;
-    loadTop(game.id, period, signedIn).then(
-      (board) => !cancelled && setLoaded({ key, board, failure: null }),
-      (error) => !cancelled && setLoaded({ key, board: null, failure: errorText(error) })
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [game.id, key, known, period, signedIn]);
-
-  // Mientras llega el nuevo, el de antes (mismo periodo): nada salta
-  const board = loaded.board && loaded.board.period === period && loaded.board.game === game.id ? loaded.board : null;
-  const failure = loaded.key === key ? loaded.failure : null;
+  const { board, failure, retry } = useTopBoard(game.id, period, { refresh });
   const mine = account.status === "ready" ? account.account : null;
 
   return (
@@ -91,7 +69,7 @@ export function TopPanel({ game, refresh }: { game: Minigame; refresh: number })
       {failure ? (
         <div className="flex flex-col items-start gap-2 border-t-2 border-px-line px-3.5 py-3 lg:px-4">
           <p className="text-sm text-px-mute">{failure}</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)} className={pxButton({}, "h-9 px-3 font-pixel text-[11px]")}>
+          <button type="button" onClick={retry} className={pxButton({}, "h-9 px-3 font-pixel text-[11px]")}>
             REINTENTAR
           </button>
         </div>
@@ -210,7 +188,7 @@ function sinceText(since: string): string {
  * vitrina. Hoja inferior en el móvil, panel lateral en el escritorio. Solo lo público: nunca nada de Google. Si su
  * imagen es una foto, "Denunciar foto" para quien tiene cuenta (con 3 denuncias se quita: `account_photo_report`).
  */
-function ProfileSheet({ alias, onClose }: { alias: string; onClose: () => void }) {
+export function ProfileSheet({ alias, onClose }: { alias: string; onClose: () => void }) {
   // Las ventanas que se abren desde la vitrina se abren dentro (`PortalContainer`)
   const { dialog, props } = useModalDialog(onClose);
   const [loaded, setLoaded] = useState<{ alias: string; profile: MinigameProfile | null; failure: string | null } | null>(null);

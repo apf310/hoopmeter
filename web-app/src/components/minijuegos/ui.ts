@@ -30,10 +30,10 @@ export function pxPanel(className?: string, selected = false) {
 }
 
 /** Etiqueta con borde (Modo libre, Racha, 3 vidas…). */
-export function pxTag(color: "gold" | "sky" | "mute", className?: string) {
+export function pxTag(color: "gold" | "sky", className?: string) {
   return cn(
     "inline-block border-2 font-arcade font-bold uppercase leading-none tracking-[0.08em]",
-    color === "gold" ? "border-px-gold text-px-gold" : color === "sky" ? "border-px-sky text-px-sky" : "border-px-line text-px-mute",
+    color === "gold" ? "border-px-gold text-px-gold" : "border-px-sky text-px-sky",
     className
   );
 }

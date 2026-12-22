@@ -5,6 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 /* Pantallas bajas (móvil con la barra del navegador, portátiles): lo que tiene que caber entero se compacta */
 @custom-variant short (@media (max-height: 720px));
+/* La recreativa de Minijuegos, compacta para que quepa entera en cualquier portátil */
+@custom-variant low (@media (max-height: 860px));
+/* El móvil tumbado: los juegos de la recreativa ponen el tablero a un lado y los botones al otro */
+@custom-variant flat (@media (orientation: landscape) and (max-height: 500px));
 
 @theme inline {
   --color-background: var(--background);
@@ -27,6 +31,18 @@
   --color-px-sky: #38bdf8;
   --color-px-ink: #f4f1ea;
   --color-px-mute: #8b9bb4;
+  /* La recreativa de los Minijuegos (`components/minijuegos/cabinet/`): sus dos fuentes solo se cargan en el portal */
+  --font-press: var(--font-press-start), var(--font-silkscreen), ui-monospace, monospace;
+  --font-crt: var(--font-vt323), var(--font-jetbrains-mono), ui-monospace, monospace;
+  --color-cab-bg: #0a0c10;
+  --color-cab-orange: #ff6b00;
+  --color-cab-yellow: #ffcc00;
+  --color-cab-cyan: #2de2ff;
+  --color-cab-green: #39ff14;
+  --color-cab-red: #ff4040;
+  --color-cab-ink: #fff6e0;
+  --color-cab-mute: #8f9cb8;
+  --color-cab-line: #27304a;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

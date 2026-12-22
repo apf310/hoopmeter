@@ -3,19 +3,31 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   beats,
+  cabinetScreen,
+  cheerText,
   FEATURED_GAME,
   filterCount,
   gamesOn,
+  initials,
+  keepPick,
   keepRecord,
+  menuGames,
   MINIGAMES,
   minigameOf,
+  parseInitials,
   parseRecords,
   parseTop,
+  rankText,
   readyGames,
   recordShareText,
   recordText,
   scoreText,
+  scoreToBeat,
   serializeRecords,
+  stepFilter,
+  stepGame,
+  stepLetter,
+  toLetter,
   topLines,
   weekOf,
   type DeviceRecords,
@@ -163,5 +175,97 @@ describe("top de cada juego", () => {
       "Mi récord en ¿Más o menos? de Hoopmeter: 14 aciertos seguidos. ¿Lo superas?\nhttps://hoopmeter.com/minijuegos/mas-o-menos"
     );
     assert.match(recordShareText(grid, { score: 8, tie: 6.25 }, "u"), /8\/9 casillas con una rareza del 6,3 %/);
+  });
+});
+
+describe("la recreativa de la portada", () => {
+  it("la lista lleva todos los del filtro, con el destacado el primero", () => {
+    assert.equal(menuGames("todos").length, MINIGAMES.length);
+    assert.equal(menuGames("todos")[0].id, FEATURED_GAME);
+    assert.deepEqual(menuGames("cancha"), gamesOn("cancha"));
+    assert.deepEqual(new Set(menuGames("pizarra")), new Set(gamesOn("pizarra")));
+  });
+
+  it("el cursor empieza en un juego que ya se puede jugar", () => {
+    for (const filter of ["todos", "pizarra"] as const) assert.equal(minigameOf(keepPick(filter, null))?.ready, true);
+  });
+
+  it("al cambiar de categoría se queda en el juego si sigue a la vista; si no, pasa a uno del filtro", () => {
+    assert.equal(keepPick("pizarra", "radar"), "radar");
+    assert.equal(keepPick("cancha", "radar"), "triples");
+  });
+
+  it("arriba y abajo recorren la lista entera y dan la vuelta", () => {
+    for (const filter of ["todos", "pizarra", "cancha"] as const) {
+      const games = menuGames(filter);
+      let id = games[0].id;
+      const seen = games.map(() => (id = stepGame(filter, id, 1)));
+      assert.equal(new Set(seen).size, games.length);
+      assert.equal(id, games[0].id);
+      assert.equal(stepGame(filter, games[0].id, -1), games.at(-1)!.id);
+    }
+  });
+
+  it("izquierda y derecha cambian de categoría en redondo", () => {
+    assert.equal(stepFilter("todos", 1), "pizarra");
+    assert.equal(stepFilter("cancha", 1), "todos");
+    assert.equal(stepFilter("todos", -1), "cancha");
+  });
+
+  it("tres iniciales en mayúsculas, sin guiones bajos", () => {
+    assert.equal(initials("alejandro"), "ALE");
+    assert.equal(initials("a_l_97"), "AL9");
+    assert.equal(initials("ñandu"), "ÑAN");
+    assert.equal(initials("a_b"), "AB-");
+  });
+
+  it("puestos como en una recreativa", () => {
+    assert.deepEqual([1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 111, 123].map(rankText), [
+      "1ST", "2ND", "3RD", "4TH", "10TH", "11TH", "12TH", "13TH", "21ST", "22ND", "111TH", "123RD",
+    ]);
+  });
+});
+
+describe("dentro de la recreativa", () => {
+  it("el cristal enseña el menú y los juegos que ya van dentro; el resto, con su página", () => {
+    assert.equal(cabinetScreen("/minijuegos"), "menu");
+    assert.equal(cabinetScreen("/minijuegos/mas-o-menos"), mas);
+    assert.equal(cabinetScreen("/minijuegos/radar"), null);
+    assert.equal(cabinetScreen("/minijuegos/no-existe"), null);
+    assert.equal(cabinetScreen("/"), null);
+  });
+
+  it("HIGH SCORE durante la partida: lo mejor entre el primero del top y tu récord (a igualdad, el del top)", () => {
+    const row = (score: number): TopRow => ({ pos: 1, alias: "pau16", avatar: null, founder: null, score, tie: null, me: false });
+    assert.equal(scoreToBeat(null, undefined), null);
+    assert.equal(scoreToBeat({ rows: [] }, undefined), null);
+    assert.deepEqual(scoreToBeat({ rows: [] }, { score: 9 }), { score: 9, alias: null });
+    assert.deepEqual(scoreToBeat({ rows: [row(30)] }, { score: 9 }), { score: 30, alias: "pau16" });
+    assert.deepEqual(scoreToBeat({ rows: [row(30)] }, { score: 30 }), { score: 30, alias: "pau16" });
+    assert.deepEqual(scoreToBeat({ rows: [row(30)] }, { score: 31 }), { score: 31, alias: null });
+  });
+
+  it("'¡Racha!' a la tercera y después cada cinco", () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 10, 14, 15].map(cheerText), [null, null, "¡Racha!", null, "¡Racha de 5!", null, "¡Racha de 10!", null, "¡Racha de 15!"]);
+  });
+
+  it("iniciales: las letras dan la vuelta, con Ñ y números", () => {
+    assert.equal(stepLetter("A", 1), "B");
+    assert.equal(stepLetter("N", 1), "Ñ");
+    assert.equal(stepLetter("A", -1), "9");
+    assert.equal(stepLetter("9", 1), "A");
+  });
+
+  it("iniciales: las teclas valen en minúscula y con tilde; lo demás no", () => {
+    assert.deepEqual(["a", "ñ", "Á", "7", " ", "-", "Enter", "ab"].map(toLetter), ["A", "Ñ", "A", "7", null, null, null, null]);
+  });
+
+  it("iniciales guardadas: tres letras de las que se pueden elegir o nada", () => {
+    assert.equal(parseInitials("ALE"), "ALE");
+    assert.equal(parseInitials("ÑU9"), "ÑU9");
+    assert.equal(parseInitials("al"), null);
+    assert.equal(parseInitials("A-E"), null);
+    assert.equal(parseInitials("ale"), null);
+    assert.equal(parseInitials(null), null);
   });
 });

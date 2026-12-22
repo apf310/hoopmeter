@@ -18,24 +18,41 @@ const PERCENT = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maxim
  * Compartir tu récord de un juego (Tarea 8B.2): la tarjeta del Modo Creador (16:9 y 9:16, con la marca de agua) y el
  * texto. Solo el juego, la cifra y tu alias: nunca soluciones (ni jugadores, ni respuestas). Igual en los tres niveles.
  */
-export function RecordShare({ game, record, alias, className }: { game: Minigame; record: ShareRecord; alias: string | null; className?: string }) {
+export function RecordShare({
+  game,
+  record,
+  alias,
+  className,
+  tone = "px",
+}: {
+  game: Minigame;
+  record: ShareRecord;
+  alias: string | null;
+  className?: string;
+  /** "cab" = con los mandos de la recreativa. */
+  tone?: "px" | "cab";
+}) {
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <SocialCardExporter
-        className="size-11 rounded-[2px] border-2 border-px-line bg-px-panel shadow-[3px_3px_0_#000] md:size-11"
+        className={
+          tone === "cab"
+            ? "cab-key size-11.5 rounded-[4px] text-cab-cyan md:size-11"
+            : "size-11 rounded-[2px] border-2 border-px-line bg-px-panel shadow-[3px_3px_0_#000] md:size-11"
+        }
         fileName={`hoopmeter-${game.id}-record`}
         caption={`Minijuegos · ${game.name}`}
         title={`Tu récord en ${game.name}`}
         includes={["El juego y tu récord", alias ? `Tu alias (@${alias})` : "Sin alias: no has iniciado sesión", "Ninguna solución: ni jugadores ni respuestas"]}
         renderCard={(format) => <RecordCard format={format} game={game} record={record} alias={alias} />}
       />
-      <ShareText game={game} record={record} />
+      <ShareText game={game} record={record} tone={tone} />
     </div>
   );
 }
 
 /** El texto (y el enlace al juego): menú de compartir en el móvil y en la app; en el escritorio, al portapapeles. */
-function ShareText({ game, record }: { game: Minigame; record: ShareRecord }) {
+function ShareText({ game, record, tone }: { game: Minigame; record: ShareRecord; tone: "px" | "cab" }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const share = async () => {
     const text = recordShareText(game, record, `${SITE_URL}${minigamePath(game.id)}`);
@@ -54,7 +71,15 @@ function ShareText({ game, record }: { game: Minigame; record: ShareRecord }) {
     window.setTimeout(() => setState("idle"), 2_500);
   };
   return (
-    <button type="button" onClick={share} className={pxButton({}, "h-11 px-3.5 font-pixel text-[12px] font-bold")}>
+    <button
+      type="button"
+      onClick={share}
+      className={
+        tone === "cab"
+          ? "cab-key h-11.5 px-3.5 font-press text-[9px] leading-none text-cab-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cab-yellow md:h-11 md:text-[10px]"
+          : pxButton({}, "h-11 px-3.5 font-pixel text-[12px] font-bold")
+      }
+    >
       <span aria-live="polite">{state === "copied" ? "¡COPIADO!" : state === "failed" ? "NO SE HA PODIDO" : "COMPARTIR TEXTO"}</span>
     </button>
   );

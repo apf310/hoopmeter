@@ -78,13 +78,18 @@ export function SharedLanding({ target, part = "main", children }: { target: Sha
 /**
  * Fundido corto al cambiar de pantalla. El elemento no se ve: al entrar con cada pantalla, React arranca la transición y,
  * como el contenido queda fuera de él, el navegador funde la página entera (barras incluidas, que son iguales).
+ * `still` = sin fundido: la pantalla ya entra con su propia transición (la recreativa de los Minijuegos). Sin el elemento,
+ * no con `enter="none"`: con él React arranca igual la del navegador, que congela la pantalla mientras espera a las
+ * fuentes y las imágenes de la nueva.
  */
-export function NavigationFade({ children }: { children: ReactNode }) {
+export function NavigationFade({ children, still = false }: { children: ReactNode; still?: boolean }) {
   return (
     <>
-      <ViewTransition enter="screen" default="none">
-        <span aria-hidden className="pointer-events-none fixed left-0 top-0 size-0" />
-      </ViewTransition>
+      {still ? null : (
+        <ViewTransition enter="screen" default="none">
+          <span aria-hidden className="pointer-events-none fixed left-0 top-0 size-0" />
+        </ViewTransition>
+      )}
       {children}
     </>
   );

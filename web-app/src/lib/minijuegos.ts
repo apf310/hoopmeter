@@ -43,7 +43,7 @@ export type Minigame = {
   record: "count" | "grid";
   /** Desempate del récord, si lo hay: "asc" = menos es mejor (rareza del 3×3). */
   tie?: "asc" | "desc";
-  /** Lo esencial en una línea, para el destacado del escritorio. */
+  /** Lo esencial en una línea, para la vista previa del destacado. */
   facts?: string;
 };
 
@@ -182,10 +182,19 @@ export const MINIGAME_FILTERS: readonly { id: MinigameFilter; label: string }[] 
   { id: "cancha", label: "Cancha" },
 ];
 
-/** El cartucho grande del escritorio: el próximo en salir del taller o el último en llegar. Cambiarlo al publicar uno. */
+/** El primero de la lista de la recreativa: el próximo en salir del taller o el último en llegar. Cambiarlo al publicar uno. */
 export const FEATURED_GAME: MinigameId = "82-0";
 
 export const minigamePath = (id: MinigameId) => `/minijuegos/${id}`;
+
+/** Los que ya se juegan dentro de la recreativa; los demás listos siguen con su página de antes (`GameFrame`). */
+export const CABINET_GAMES: readonly MinigameId[] = ["mas-o-menos"];
+
+/** Qué enseña el cristal en una dirección del portal: el menú, un juego o nada (esa página va sin el mueble). */
+export function cabinetScreen(path: string): "menu" | Minigame | null {
+  if (path === "/minijuegos") return "menu";
+  return MINIGAMES.find((g) => g.ready && CABINET_GAMES.includes(g.id) && minigamePath(g.id) === path) ?? null;
+}
 
 const byId = new Map(MINIGAMES.map((g) => [g.id, g]));
 
@@ -204,6 +213,64 @@ export function filterCount(filter: MinigameFilter): number {
 /** Los que ya se pueden jugar. */
 export const readyGames = (): Minigame[] => MINIGAMES.filter((g) => g.ready);
 
+// ---------------------------------------------------------------------------------------------------------
+// La recreativa de la portada: la lista por la que se mueve el cursor
+
+/** La lista tal como sale en la pantalla: el destacado, el primero; los demás, en el orden del portal. */
+export function menuGames(filter: MinigameFilter): Minigame[] {
+  const games = gamesOn(filter);
+  return [...games.filter((g) => g.id === FEATURED_GAME), ...games.filter((g) => g.id !== FEATURED_GAME)];
+}
+
+/** Dónde queda el cursor al cambiar de categoría: el mismo juego si sigue a la vista; si no, el primero que se puede jugar. */
+export function keepPick(filter: MinigameFilter, id: MinigameId | null): MinigameId {
+  const games = menuGames(filter);
+  return (games.find((g) => g.id === id) ?? games.find((g) => g.ready) ?? games[0]).id;
+}
+
+const wrap = (index: number, length: number) => ((index % length) + length) % length;
+
+/** El juego de arriba (-1) o de abajo (1); de un extremo se pasa al otro, como en las recreativas. */
+export function stepGame(filter: MinigameFilter, id: MinigameId, delta: 1 | -1): MinigameId {
+  const games = menuGames(filter);
+  return games[wrap(games.findIndex((g) => g.id === id) + delta, games.length)].id;
+}
+
+/** La categoría de al lado, también en redondo. */
+export function stepFilter(filter: MinigameFilter, delta: 1 | -1): MinigameFilter {
+  return MINIGAME_FILTERS[wrap(MINIGAME_FILTERS.findIndex((f) => f.id === filter) + delta, MINIGAME_FILTERS.length)].id;
+}
+
+/** Las tres iniciales de la tabla de HIGH SCORES: "ale_97" → "ALE"; si no llega a tres, con guiones. */
+export function initials(alias: string): string {
+  return alias.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3).toUpperCase().padEnd(3, "-");
+}
+
+/** Las letras que se pueden elegir para tus tres iniciales, en el orden en que pasan. */
+const LETTERS = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789";
+
+/** La letra siguiente o la anterior, en redondo. */
+export function stepLetter(letter: string, delta: 1 | -1): string {
+  return LETTERS[wrap(LETTERS.indexOf(letter) + delta, LETTERS.length)];
+}
+
+/** Una tecla como letra de las iniciales ("a" → "A", "á" → "A"), o null si no vale. */
+export function toLetter(key: string): string | null {
+  const upper = key.toUpperCase();
+  const letter = upper === "Ñ" ? upper : upper.normalize("NFD")[0];
+  return key.length === 1 && LETTERS.includes(letter) ? letter : null;
+}
+
+/** Tus iniciales guardadas en el dispositivo, sin fiarse de la forma. */
+export const parseInitials = (raw: string | null): string | null => (raw?.length === 3 && [...raw].every((c) => LETTERS.includes(c)) ? raw : null);
+
+/** El puesto como en una recreativa: 1ST, 2ND, 3RD, 4TH… 11TH, 21ST. */
+export function rankText(pos: number): string {
+  const tens = pos % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "TH" : (["TH", "ST", "ND", "RD"][pos % 10] ?? "TH");
+  return `${pos}${suffix}`;
+}
+
 /** "14 aciertos seguidos", "1 mapa acertado", "8 casillas". */
 export const scoreText = (game: Pick<Minigame, "noun">, score: number): string =>
   `${score.toLocaleString("es-ES")} ${score === 1 ? game.noun[0] : game.noun[1]}`;
@@ -212,6 +279,12 @@ export const scoreText = (game: Pick<Minigame, "noun">, score: number): string =
 // Tu récord en este dispositivo
 
 export const MINIJUEGOS_STORAGE_KEY = "hoopmeter:minijuegos";
+
+/** Si has silenciado la recreativa de la portada ("off"); con sonido no se guarda nada. */
+export const MINIJUEGOS_SOUND_KEY = "hoopmeter:minijuegos-sonido";
+
+/** Las tres iniciales que pones al batir tu récord sin cuenta (con ella, salen del alias). */
+export const MINIJUEGOS_INITIALS_KEY = "hoopmeter:minijuegos-iniciales";
 
 /** La partida en curso de cada juego en esta pestaña (sessionStorage + id del juego): al recargar, se sigue. */
 export const MINIJUEGOS_RUN_PREFIX = "hoopmeter:minijuegos-partida:";
@@ -281,6 +354,12 @@ export function recordText(game: Minigame, record: Pick<DeviceRecord, "score" | 
     return record.tie === undefined ? cells : `${cells} · ${percent.format(record.tie)} %`;
   }
   return record.score.toLocaleString("es-ES");
+}
+
+/** Lo que se lee al acertar, además del "+1": a la tercera, "¡RACHA!", y después cada cinco. */
+export function cheerText(streak: number): string | null {
+  if (streak === 3) return "¡Racha!";
+  return streak >= 5 && streak % 5 === 0 ? `¡Racha de ${streak}!` : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -361,6 +440,13 @@ export function parseTop(value: unknown, game: MinigameId, period: TopPeriod, we
 }
 
 /** Las filas tal como se pintan: los mejores, "···" donde hay un salto y tu fila en su sitio. */
+/** El HIGH SCORE durante la partida: lo mejor entre el primero del top y tu récord. `alias` null = es tuyo. */
+export function scoreToBeat(board: Pick<TopBoard, "rows"> | null, mine: Pick<DeviceRecord, "score"> | undefined): { score: number; alias: string | null } | null {
+  const first = board?.rows[0];
+  if (mine && mine.score > (first?.score ?? 0)) return { score: mine.score, alias: null };
+  return first ? { score: first.score, alias: first.alias } : null;
+}
+
 export type TopLine = { kind: "row"; row: TopRow } | { kind: "gap" };
 
 export function topLines(board: Pick<TopBoard, "rows" | "me">): TopLine[] {

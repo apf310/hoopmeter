@@ -5,7 +5,7 @@
 import { ACCOUNT_STORAGE_KEY, ACCOUNT_VERIFIER_KEY } from "./account.ts";
 import { FAVORITES_COOKIE, FAVORITES_STORAGE_KEY } from "./favorites.ts";
 import { GAMES_STORAGE_KEY } from "./games.ts";
-import { MINIJUEGOS_RUN_PREFIX, MINIJUEGOS_STORAGE_KEY } from "./minijuegos.ts";
+import { MINIJUEGOS_INITIALS_KEY, MINIJUEGOS_RUN_PREFIX, MINIJUEGOS_SOUND_KEY, MINIJUEGOS_STORAGE_KEY } from "./minijuegos.ts";
 import { PASSPORT_STORAGE_KEY } from "./pasaporte.ts";
 import { PUSH_STORAGE_KEY } from "./push.ts";
 import { RECENT_SEARCH_KEY } from "./search.ts";
@@ -22,7 +22,7 @@ export const LEGAL = {
 } as const;
 
 /** Fecha de la última versión de los textos (ISO). */
-export const LEGAL_UPDATED = "2026-12-18";
+export const LEGAL_UPDATED = "2026-12-22";
 
 export const LEGAL_PAGES = [
   { href: "/acerca", label: "Acerca de" },
@@ -96,6 +96,20 @@ export const DEVICE_DATA: readonly DeviceItem[] = [
     where: "localStorage",
     what: "Tu récord de cada minijuego en este dispositivo (la cifra, el desempate si lo hay y cuándo).",
     lasts: "Hasta que borres los datos.",
+    clearable: true,
+  },
+  {
+    key: MINIJUEGOS_INITIALS_KEY,
+    where: "localStorage",
+    what: "Las tres iniciales que pones al batir un récord en los minijuegos sin tener cuenta. No se envían.",
+    lasts: "Hasta que las cambies o borres los datos.",
+    clearable: true,
+  },
+  {
+    key: MINIJUEGOS_SOUND_KEY,
+    where: "localStorage",
+    what: "Solo si silencias los Minijuegos: que los quieres sin sonido.",
+    lasts: "Hasta que vuelvas a activar el sonido o borres los datos.",
     clearable: true,
   },
   {

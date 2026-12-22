@@ -33,6 +33,7 @@ const WHERE_LABEL = { cookie: "Cookie", localStorage: "Almacenamiento local", se
  * Fundador.
  * Tarea 8B.2: el top de cada juego (`minijuegos.sql`): tu mejor marca de la semana y la histórica con la cuenta, lo que ve
  * la gente (alias, imagen, Fundador y la cifra) y los recuentos anónimos del 3×3 (`cuadricula_pair_counts`).
+ * Tarea 8B.2c: las iniciales de los récords sin cuenta, solo en el dispositivo (`hoopmeter:minijuegos-iniciales`).
  */
 export default function PrivacyPage() {
   return (
@@ -107,7 +108,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong>Minijuegos.</strong> Se juegan sin límite y sin cuenta, y tu récord de cada juego se queda en tu
-          dispositivo. Para que nadie pueda hacer trampas, los juegos los pone y los corrige nuestro servidor: cada partida se
+          dispositivo, con las tres iniciales que pongas al batirlo si no tienes cuenta (no se envían). Para que nadie pueda hacer trampas, los juegos los pone y los corrige nuestro servidor: cada partida se
           guarda cuatro días en nuestra base de datos (Supabase), sin nada que diga quién juega salvo que tengas la sesión
           abierta. Si la empiezas con la sesión abierta, al acabar tu marca entra en el top de ese juego (ver{" "}
           <a href="#cuentas">Cuentas</a>). En el 3×3 contamos cuántas veces se pone cada jugador en cada pareja de casillas,
