@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { pixelPaths, type PixelPath } from "@/lib/pixel-art";
 
-// La interrogación de recreativa de las carátulas de los juegos de adivinar (Radar, Carrera oculta): contorno oscuro,
+// La interrogación de recreativa de la carátula del Radar (`Paths` lo usan también las demás): contorno oscuro,
 // amarillo con brillo arriba, naranja en el canto de abajo, relieve en diagonal con los colores del jugador de cada una y
 // cuatro destellos. En la demo (`.cab-demo`) flota y los destellos parpadean; en cualquier otro sitio, quieta.
 

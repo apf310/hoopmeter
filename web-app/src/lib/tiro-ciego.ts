@@ -1,10 +1,10 @@
-// Tiro Ciego (Tarea 8.11; modo libre con 3 vidas desde la 8B.2): adivinar jugadores por su mapa de tiro. Puro y sin
+// Tiro Ciego (Tarea 8.11; modo libre con vidas desde la 8B.2; 5 desde el 23-dic): adivinar jugadores por su mapa de tiro. Puro y sin
 // dependencias (tests con `node --test`).
 //
 // Se ve el mapa de tiro de un jugador en hexágonos (tamaño = cuánto tira desde ahí, color = acierto frente a la media de la
 // liga en esa zona), sin nombre ni equipo, y se dice quién es. Cada acierto suma 1 y trae otro (al azar entre los ~120
-// más conocidos con muestra suficiente: `minShots`); cada fallo quita una de las 3 vidas de la partida y destapa otra
-// pista del jugador en curso (de salida, la conferencia; después posición, edad, salario y equipo). Con la tercera vida
+// más conocidos con muestra suficiente: `minShots`); cada fallo quita una de las 5 vidas de la partida y destapa otra
+// pista del jugador en curso (de salida, la conferencia; después posición, edad, salario y equipo). Con la última vida
 // perdida se acaba y se destapa. El jugador en curso, su mapa y las vidas viven en el servidor (`tiro-ciego-store.ts`).
 //
 // Spoilers: los mapas son de esta temporada **hasta antes de la última jornada empezada** (como la clasificación de los
@@ -374,11 +374,15 @@ export function isTiroPhoto(value: unknown): value is TiroPhoto {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Partida: racha de jugadores con 3 vidas (`racha.ts`)
+// Partida: racha de jugadores con 5 vidas (`racha.ts`)
 
-export const LIVES = 3;
 /** Pistas a la vista de salida (la conferencia). */
 export const FREE_CLUES = 1;
+/**
+ * Vidas de toda la partida: una por pista (23-dic; antes 3, y el salario y el equipo no se llegaban a ver nunca). Con el
+ * primer jugador se pueden destapar las cinco y aún queda una vida para decirlo.
+ */
+export const LIVES = CLUE_ORDER.length;
 
 /** El jugador en curso con su mapa (lo carga el servidor al sacarlo). */
 export type TiroTarget = { id: number; map: ShotMap };

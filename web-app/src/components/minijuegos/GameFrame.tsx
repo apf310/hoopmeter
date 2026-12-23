@@ -100,19 +100,6 @@ function HudCell({ label, value, tone }: HudItem) {
   );
 }
 
-/** Corazones pixel: llenos los que quedan. */
-export function Lives({ left, total }: { left: number; total: number }) {
-  return (
-    <span className="inline-flex items-center gap-1" aria-label={`${left} de ${total} vidas`}>
-      {Array.from({ length: total }, (_, i) => (
-        <svg key={i} viewBox="0 0 7 6" shapeRendering="crispEdges" aria-hidden className={cn("h-[15px] w-[17px]", i < left ? "text-red-500" : "text-px-line")}>
-          <path fill="currentColor" d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z" />
-        </svg>
-      ))}
-    </span>
-  );
-}
-
 /**
  * Fin de la partida: la cifra, si es tu récord (con confeti: solo al acabar bien), qué ha pasado con el top, compartir
  * tu récord y otra partida. `children` = lo que se te escapó (el jugador o la pregunta), ya sin nada que esconder.

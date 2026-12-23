@@ -67,13 +67,13 @@ export const MINIGAMES: readonly Minigame[] = [
   {
     id: "tiro-ciego",
     name: "Tiro Ciego",
-    tag: "3 vidas",
+    tag: "5 vidas",
     shelf: "pizarra",
     task: "8B.2",
     ready: true,
-    unit: "Mapas acertados antes de perder las 3 vidas",
+    unit: "Mapas acertados antes de perder las 5 vidas",
     noun: ["mapa acertado", "mapas acertados"],
-    pitch: "Adivina al jugador por su mapa de tiro de esta temporada. Tienes 3 vidas: cada acierto carga el siguiente.",
+    pitch: "Adivina al jugador por su mapa de tiro de esta temporada. Tienes 5 vidas: cada fallo destapa una pista y cada acierto carga el siguiente.",
     record: "count",
   },
   {
@@ -188,7 +188,7 @@ export const FEATURED_GAME: MinigameId = "82-0";
 export const minigamePath = (id: MinigameId) => `/minijuegos/${id}`;
 
 /** Los que ya se juegan dentro de la recreativa; los demás listos siguen con su página de antes (`GameFrame`). */
-export const CABINET_GAMES: readonly MinigameId[] = ["mas-o-menos", "radar", "carrera-oculta"];
+export const CABINET_GAMES: readonly MinigameId[] = ["mas-o-menos", "radar", "carrera-oculta", "tiro-ciego"];
 
 /** Qué enseña el cristal en una dirección del portal: el menú, un juego o nada (esa página va sin el mueble). */
 export function cabinetScreen(path: string): "menu" | Minigame | null {

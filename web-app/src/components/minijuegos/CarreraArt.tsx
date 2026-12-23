@@ -1,14 +1,14 @@
 import type { CSSProperties } from "react";
-import { pixelPaths } from "@/lib/pixel-art";
-import { ArcadeQuestion, Paths } from "./ArcadeQuestion";
+import { pixelPaths, pixelText, pixelTextWidth } from "@/lib/pixel-art";
+import { Paths } from "./ArcadeQuestion";
 
-// Carátula de Carrera oculta (23-dic): Zion Williamson en caricatura pixel (pedido por el usuario, como LeBron y Curry en
-// `DueloArt` y LaMelo en `RadarArt`: colores de su equipo y su dorsal, nunca escudos ni logos), su carrera como una
-// tabla de cuatro temporadas con la barra de puntos y, en cada una, un escudo de colores propio (nunca el de un equipo):
-// el primero y el último a la vista y los de en medio con "?", como la jugada de ver su primer y su último equipo. A la
-// derecha, la interrogación de recreativa con el relieve en el rojo de los Pelicans.
+// Carátula de Carrera oculta (rehecha el 23-dic para que no se pareciera a la del Radar y dijera de qué va el juego): una
+// hoja de carrera con el nombre tapado en cinco casillas "?" y, debajo, sus temporadas con los puntos (la mejor, en
+// amarillo; la que no jugó, en gris con "--", como en la tabla del juego). A la derecha, Zion Williamson en caricatura
+// pixel (pedido por el usuario, como LeBron y Curry en `DueloArt` y LaMelo en `RadarArt`: colores de su equipo y su
+// dorsal, nunca escudos ni logos). Las cifras son las suyas: 19/20 22,5 · 20/21 27,0 · 21/22 no jugó · 22/23 26,0.
 // Quieta (la tarjeta de compartir, "reducir movimiento"): todo a la vista. En la demo de la recreativa (`.cab-demo`):
-// las barras salen una tras otra, después el primer escudo y el último, y la interrogación flota.
+// las temporadas salen una tras otra y las interrogaciones del nombre parpadean.
 
 const at = (i: number) => ({ "--i": i }) as CSSProperties;
 
@@ -58,49 +58,75 @@ const ZION = pixelPaths(
     g: "#b4975a",
     r: "#c8102e",
   },
-  0,
+  48,
   12,
 );
 
-// La tabla: cuatro temporadas, de 7 en 7 píxeles, con su barra de puntos (la mejor, en amarillo)
-const ROWS = [6, 13, 20, 27] as const;
-const BARS = [6, 11, 15, 9] as const;
-const PEAK = 2;
-const SHIELD_X = 21;
-const BAR_X = 28;
-const BAR_MAX = 16;
+// La hoja: de x = 0 a 46, de arriba abajo
+const SHEET = { x: 0, w: 47 };
+// El nombre tapado: cinco casillas de 7×7
+const TILE_Y = 2;
+const TILES = [4, 12, 20, 28, 36] as const;
+// Columnas de la tabla: temporada ("19/20"), barra de puntos y cifra (pegada a la derecha)
+const YEAR_X = 2;
+const BAR_X = 23;
+const BAR_MAX = 8;
+const RIGHT = 44;
+// La barra empieza a contar desde aquí: así se ve la diferencia entre 22,5 y 27,0 en 8 píxeles
+const BAR_FLOOR = 18;
+// Temporadas, de 7 en 7 píxeles, y sus puntos por partido (null = no jugó)
+const SEASONS = [
+  { y: 12, season: "19/20", pts: 22.5 },
+  { y: 19, season: "20/21", pts: 27.0 },
+  { y: 26, season: "21/22", pts: null },
+  { y: 33, season: "22/23", pts: 26.0 },
+] as const;
+const PEAK = Math.max(...SEASONS.map((s) => s.pts ?? 0));
 
-// Escudo de 5×6: canto, cuerpo y un brillo arriba a la izquierda
-const SHIELD = ["eeeee", "ehmme", "emmme", "emmme", ".eme.", "..e.."];
-const shield = (y: number, edge: string, main: string, shine: string) => pixelPaths(SHIELD, { e: edge, m: main, h: shine }, SHIELD_X, y);
-const HIDDEN = ROWS.map((y) => [...shield(y, "#3b4459", "#2a3548", "#2a3548"), ...pixelPaths(["www", "..w", ".ww", "...", ".w."], { w: "#f4f1ea" }, SHIELD_X + 1, y)]);
-const FIRST = shield(ROWS[0], "#6b5a33", "#b4975a", "#e3cf9a");
-const LAST = shield(ROWS[3], "#6e0717", "#c8102e", "#ff6b7f");
+const ptsText = (pts: number | null) => (pts === null ? "--" : pts.toFixed(1).replace(".", ","));
+const rightText = (text: string, y: number) => pixelText(text, RIGHT - pixelTextWidth(text) + 1, y);
+const barWidth = (pts: number) => Math.max(1, Math.round(((pts - BAR_FLOOR) / (PEAK - BAR_FLOOR)) * BAR_MAX));
 
 export function CarreraArt() {
   return (
     <>
       <rect width="64" height="40" fill="#0b1830" />
+      {/* Foco detrás de Zion */}
+      <path d="M51 0h10l3 40h-17z" fill="#12264a" />
       <Paths paths={ZION} />
 
-      <rect x="19" y="4" width="28" height="32" fill="#101c33" />
-      <path d="M19 4h28v1h-28z M19 35h28v1h-28z M19 5h1v30h-1z M46 5h1v30h-1z" fill="#2a3548" />
-      {ROWS.map((y, i) => (
-        <g key={y}>
-          <rect x={BAR_X} y={y + 2} width={BAR_MAX} height="2" fill="#1d2a44" />
-          <rect className="demo-pop" style={at(i)} x={BAR_X} y={y + 2} width={BARS[i]} height="2" fill={i === PEAK ? "#fbbf24" : "#fe6e00"} />
-          <Paths paths={HIDDEN[i]} />
+      <rect x={SHEET.x} width={SHEET.w} height="40" fill="#101c33" />
+      <path d={`M${SHEET.x} 0h${SHEET.w}v1h-${SHEET.w}z M${SHEET.x} 39h${SHEET.w}v1h-${SHEET.w}z M${SHEET.x + SHEET.w - 1} 1h1v38h-1z`} fill="#2a3548" />
+
+      {/* ¿Quién es? El nombre, tapado */}
+      {TILES.map((x, i) => (
+        <g key={x}>
+          <rect x={x} y={TILE_Y} width="7" height="7" fill="#3b4459" />
+          <rect x={x + 1} y={TILE_Y + 1} width="5" height="5" fill="#060a12" />
+          <path className="demo-seq" style={at(i)} d={pixelText("?", x + 2, TILE_Y + 1)} fill="#ffcc00" />
         </g>
       ))}
-      <g className="demo-pop" style={at(5)}>
-        <Paths paths={FIRST} />
-      </g>
-      <g className="demo-pop" style={at(7)}>
-        <Paths paths={LAST} />
-      </g>
 
-      {/* Relieve en el rojo de los Pelicans */}
-      <ArcadeQuestion edge="#c8102e" depth="#5e0a14" />
+
+      {SEASONS.map((s, i) => {
+        const missed = s.pts === null;
+        const peak = s.pts === PEAK;
+        return (
+          <g key={s.season} className="demo-pop" style={at(i * 2)}>
+            {i % 2 === 0 && <rect x="1" y={s.y - 1} width={SHEET.w - 2} height="7" fill="#15243f" />}
+            <path d={pixelText(s.season, YEAR_X, s.y)} fill={missed ? "#4b5670" : "#9aa7bf"} />
+            {missed ? (
+              <path d={`M${BAR_X} ${s.y + 2}h${BAR_MAX}v1h-${BAR_MAX}z`} fill="#2a3548" />
+            ) : (
+              <>
+                <rect x={BAR_X} y={s.y + 1} width={BAR_MAX} height="3" fill="#1d2a44" />
+                <rect x={BAR_X} y={s.y + 1} width={barWidth(s.pts ?? 0)} height="3" fill={peak ? "#fbbf24" : "#fe6e00"} />
+              </>
+            )}
+            <path d={rightText(ptsText(s.pts), s.y)} fill={missed ? "#4b5670" : peak ? "#fbbf24" : "#f4f1ea"} />
+          </g>
+        );
+      })}
     </>
   );
 }

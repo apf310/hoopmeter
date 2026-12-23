@@ -67,6 +67,28 @@ export function FreePlay({ full = false }: { full?: boolean }) {
   );
 }
 
+/** Las vidas de la partida en corazones pixel: rojos los que quedan; el último parpadea. */
+export function HudLives({ left, total }: { left: number; total: number }) {
+  return (
+    <>
+      <span className={cn(LABEL, "text-white")}>VIDAS</span>
+      <span role="img" aria-label={`Quedan ${left} de ${total} vidas`} className="flex h-[18px] items-center gap-1 lg:h-6 lg:gap-1.5 lg:low:h-5">
+        {Array.from({ length: total }, (_, i) => (
+          <svg
+            key={i}
+            viewBox="0 0 7 6"
+            shapeRendering="crispEdges"
+            aria-hidden
+            className={cn("h-[13px] w-[15px] lg:h-[18px] lg:w-[21px]", i < left ? (left === 1 ? "cab-blink-fast text-cab-red" : "cab-glow text-cab-red") : "text-cab-line")}
+          >
+            <path fill="currentColor" d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z" />
+          </svg>
+        ))}
+      </span>
+    </>
+  );
+}
+
 /** Lo que queda (intentos, vidas) en bloques: llenos los que quedan, en rojo el último. */
 export function HudPips({ label, left, total }: { label: string; left: number; total: number }) {
   return (

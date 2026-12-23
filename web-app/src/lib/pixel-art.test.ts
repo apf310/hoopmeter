@@ -31,6 +31,14 @@ describe("pixelText", () => {
     assert.equal(pixelText(",", 0, 0), "M0 3h1v1h-1zM0 4h1v1h-1z");
   });
 
+  it("el guion, en la fila del medio", () => {
+    assert.equal(pixelText("-", 0, 0), "M0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1z");
+  });
+
+  it("la temporada con barra: 19/20 en 19 píxeles", () => {
+    assert.equal(pixelTextWidth("19/20"), 3 + 1 + 3 + 1 + 3 + 1 + 3 + 1 + 3);
+  });
+
   it("no inventa letras que no tiene", () => {
     assert.throws(() => pixelText("Ñ", 0, 0), /"Ñ"/);
   });

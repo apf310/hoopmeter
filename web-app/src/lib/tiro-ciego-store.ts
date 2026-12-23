@@ -1,4 +1,4 @@
-// Tiro Ciego en el servidor (Tarea 8.11; modo libre con 3 vidas desde la 8B.2): su foto del día, los mapas y las
+// Tiro Ciego en el servidor (Tarea 8.11; modo libre con vidas desde la 8B.2; 5 desde el 23-dic): su foto del día, los mapas y las
 // partidas. Solo servidor.
 //
 // La foto del día (`game_days`, "libre:tiro-ciego") lleva a quién se puede decir, quién puede salir (los conocidos con

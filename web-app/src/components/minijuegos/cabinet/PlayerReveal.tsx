@@ -1,6 +1,6 @@
 "use client";
 
-// Los jugadores que se destapan en los juegos de adivinar de la recreativa (Radar y Carrera oculta; después Tiro Ciego):
+// Los jugadores que se destapan en los juegos de adivinar de la recreativa (Radar, Carrera oculta y Tiro Ciego):
 // el "+1" y el "¡ERA ÉL!" al acertar uno, la lista de intentos y, en GAME OVER, el que se ha escapado. Solo llegan cuando
 // el servidor ya los ha resuelto.
 import type { ReactNode } from "react";

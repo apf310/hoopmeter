@@ -6,11 +6,13 @@ import { cn } from "@/lib/utils";
 import { CarreraArt } from "./CarreraArt";
 import { DueloArt } from "./DueloArt";
 import { RadarArt } from "./RadarArt";
+import { TiroArt } from "./TiroArt";
 
 // Dibujos pixel de los 10 cartuchos del portal (Tarea 8B.1), los del prototipo aprobado el 17-dic: 64×40 "píxeles" sin
 // suavizado. Propios: ningún logo, ni de la NBA ni de equipos, ni caras reales (eso es de los juegos de cancha), salvo
-// las carátulas de ¿Más o menos? (`DueloArt`: LeBron y Curry), del Radar (`RadarArt`: LaMelo Ball) y de Carrera oculta
-// (`CarreraArt`: Zion Williamson), en caricatura pixel y pedidas por el usuario el 22 y el 23-dic.
+// las carátulas de ¿Más o menos? (`DueloArt`: LeBron y Curry), del Radar (`RadarArt`: LaMelo Ball), de Carrera oculta
+// (`CarreraArt`: Zion Williamson) y de Tiro Ciego (`TiroArt`: Luka Dončić), en caricatura pixel y pedidas por el usuario
+// el 22 y el 23-dic.
 // Los patrones y piezas reutilizadas llevan un prefijo único por dibujo (`useId`): dos cartuchos iguales en la misma
 // página (el destacado y el del mosaico) no se pisan.
 // Las clases `demo-*` los mueven solo dentro de la vista previa de la recreativa (`.cab-demo`, `cabinet/cabinet.css`): en
@@ -19,35 +21,7 @@ const at = (i: number) => ({ "--i": i }) as CSSProperties;
 
 const ART: Record<MinigameId, (p: string) => ReactNode> = {
   "mas-o-menos": (p) => <DueloArt p={p} />,
-  "tiro-ciego": (p) => (
-    <>
-      <defs>
-      <pattern id={`${p}wood-t`} width="64" height="5" patternUnits="userSpaceOnUse"><rect width="64" height="5" fill="#c27a3a" /><rect y="4" width="64" height="1" fill="#b06c30" /></pattern>
-      <g id={`${p}hxb-t`}><rect x="2" width="3" height="1" /><rect x="1" y="1" width="5" height="1" /><rect y="2" width="7" height="2" /><rect x="1" y="4" width="5" height="1" /><rect x="2" y="5" width="3" height="1" /></g>
-      <g id={`${p}hxs-t`}><rect x="1" width="3" height="1" /><rect y="1" width="5" height="2" /><rect x="1" y="3" width="3" height="1" /></g>
-      <g id={`${p}hrt-t`}><rect x="1" width="2" height="1" /><rect x="4" width="2" height="1" /><rect y="1" width="7" height="2" /><rect x="1" y="3" width="5" height="1" /><rect x="2" y="4" width="3" height="1" /><rect x="3" y="5" width="1" height="1" /></g>
-      </defs>
-      <rect width="64" height="34" fill={`url(#${p}wood-t)`} />
-      <rect x="24" width="16" height="17" fill="#9a3412" />
-      <rect width="64" height="1" fill="#f4f1ea" /><rect x="28" y="1" width="8" height="1" fill="#f4f1ea" />
-      <g fill="#fe6e00"><rect x="30" y="2" width="1" height="1" /><rect x="33" y="2" width="1" height="1" /><rect x="30" y="3" width="4" height="1" /></g>
-      <polyline points="4,0 4,12 5,16 7,20 10,24 14,27 19,29 25,30 32,31 39,30 45,29 50,27 54,24 57,20 59,16 60,12 60,0" fill="none" stroke="#f4f1ea" strokeWidth="1" />
-      <use className="demo-pop" style={at(0)} href={`#${p}hxb-t`} x="29" y="5" fill="#10b981" />
-      <use className="demo-pop" style={at(1)} href={`#${p}hxb-t`} x="20" y="10" fill="#10b981" />
-      <use className="demo-pop" style={at(2)} href={`#${p}hxs-t`} x="38" y="11" fill="#fbbf24" />
-      <use className="demo-pop" style={at(3)} href={`#${p}hxs-t`} x="12" y="18" fill="#ef4444" />
-      <use className="demo-pop" style={at(4)} href={`#${p}hxb-t`} x="45" y="16" fill="#fbbf24" />
-      <use className="demo-pop" style={at(5)} href={`#${p}hxs-t`} x="0" y="5" fill="#10b981" />
-      <use className="demo-pop" style={at(6)} href={`#${p}hxs-t`} x="59" y="5" fill="#fbbf24" />
-      <use className="demo-pop" style={at(7)} href={`#${p}hxs-t`} x="16" y="25" fill="#ef4444" />
-      <use className="demo-pop" style={at(8)} href={`#${p}hxs-t`} x="29" y="24" fill="#fbbf24" />
-      <use className="demo-pop" style={at(9)} href={`#${p}hxb-t`} x="40" y="24" fill="#10b981" />
-      <rect y="34" width="64" height="6" fill="#080b11" />
-      <g fill="#fbbf24"><rect x="4" y="35" width="3" height="1" /><rect x="6" y="36" width="1" height="1" /><rect x="5" y="37" width="2" height="1" /><rect x="5" y="39" width="1" height="1" /></g>
-      <rect x="10" y="36" width="16" height="2" fill="#2a3548" />
-      <use href={`#${p}hrt-t`} x="42" y="34" fill="#ef4444" /><use className="demo-blink" href={`#${p}hrt-t`} x="49" y="34" fill="#ef4444" /><use href={`#${p}hrt-t`} x="56" y="34" fill="#3b4459" />
-    </>
-  ),
+  "tiro-ciego": () => <TiroArt />,
   "radar": () => <RadarArt />,
   "carrera-oculta": () => <CarreraArt />,
   "3x3": (p) => (

@@ -232,7 +232,8 @@ describe("dentro de la recreativa", () => {
     assert.equal(cabinetScreen("/minijuegos/mas-o-menos"), mas);
     assert.equal(cabinetScreen("/minijuegos/radar"), minigameOf("radar"));
     assert.equal(cabinetScreen("/minijuegos/carrera-oculta"), minigameOf("carrera-oculta"));
-    assert.equal(cabinetScreen("/minijuegos/tiro-ciego"), null);
+    assert.equal(cabinetScreen("/minijuegos/tiro-ciego"), minigameOf("tiro-ciego"));
+    assert.equal(cabinetScreen("/minijuegos/3x3"), null);
     assert.equal(cabinetScreen("/minijuegos/no-existe"), null);
     assert.equal(cabinetScreen("/"), null);
   });

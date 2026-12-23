@@ -1,4 +1,4 @@
-// Tests de Tiro Ciego (Tarea 8.11; modo libre con 3 vidas, 8B.2). Se lanzan con `npm test`.
+// Tests de Tiro Ciego (Tarea 8.11; modo libre con vidas, 8B.2; 5 desde el 23-dic). Se lanzan con `npm test`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -184,7 +184,7 @@ describe("Tiro Ciego: el jugador del día", () => {
 });
 
 function photo(): TiroPhoto {
-  const rows = [row(10, { salary: 51_400_000 }), row(11, { teamId: 2 }), row(12), row(13, { name: "Álex Pérez" })];
+  const rows = [row(10, { salary: 51_400_000 }), row(11, { teamId: 2 }), row(12), row(13, { name: "Álex Pérez" }), row(14), row(15)];
   return tiroPhoto(rows, TEAMS, new Map([[10, 900], [11, 900], [12, 900]]), SEASON, BEFORE, DAY)!;
 }
 
@@ -225,9 +225,18 @@ describe("Tiro Ciego: pistas y partida", () => {
     assert.equal(start.lives, LIVES);
     const two = viewTiro(play([11, 12]), p);
     assert.deepEqual(two.clues.map((c) => c.key), ["conf", "pos", "age"]);
-    assert.equal(two.lives, 1);
+    assert.equal(two.lives, LIVES - 2);
     assert.equal(two.answer, null);
     assert.ok(!JSON.stringify(two).includes("Jugador 10") && !JSON.stringify(two).includes("Denver Nuggets"));
+  });
+
+  it("hay una vida por pista: con el primer jugador se pueden ver las cinco y aún queda una vida", () => {
+    assert.equal(LIVES, CLUE_ORDER.length);
+    const all = viewTiro(play([11, 12, 13, 14]), photo());
+    assert.deepEqual(all.clues.map((c) => c.key), CLUE_ORDER);
+    assert.equal(all.lives, 1);
+    assert.equal(all.finished, false);
+    assert.equal(all.answer, null);
   });
 
   it("cada acierto suma 1 y trae otro jugador con sus pistas de salida; las vidas son de toda la partida", () => {
@@ -239,8 +248,8 @@ describe("Tiro Ciego: pistas y partida", () => {
     assert.deepEqual(view.guesses, []);
     assert.deepEqual(view.clues.map((c) => c.key), ["conf"]);
     assert.ok(view.map);
-    // Ya con el 11: dos fallos más y se acaba
-    const over = viewTiro(play([11, 10, 12, 13]), p);
+    // Ya con el 11: cuatro fallos más y se acaba
+    const over = viewTiro(play([11, 10, 12, 13, 14, 15]), p);
     assert.equal(over.finished, true);
     assert.equal(over.lives, 0);
     assert.equal(over.score, 1);
@@ -264,14 +273,14 @@ describe("Tiro Ciego: pistas y partida", () => {
     assert.deepEqual(guessTiro(run, p, 1, 11, null), { error: "repeated" });
     assert.deepEqual(guessTiro(run, p, 1, 999, null), { error: "unknown-player" });
     assert.deepEqual(guessTiro(run, p, 2, 12, null), { error: "out-of-order" });
-    assert.deepEqual(guessTiro(play([11, 12, 13]), p, 3, 10, null), { error: "out-of-order" }, "acabada");
+    assert.deepEqual(guessTiro(play([11, 12, 13, 14, 15]), p, 5, 10, null), { error: "out-of-order" }, "acabada");
     const next = guessTiro(run, p, 1, 12, null);
-    assert.ok(!("error" in next) && next.changed && next.outcome.lives === 1);
+    assert.ok(!("error" in next) && next.changed && next.outcome.lives === LIVES - 2);
   });
 
   it("la partida guardada, sin fiarse de la forma", () => {
     assert.ok(isTiroRun(JSON.parse(JSON.stringify(play([11, 10])))));
-    assert.equal(isTiroRun({ ...play([]), answers: [1, 2, 3, 4] }), false, "más fallos que vidas");
+    assert.equal(isTiroRun({ ...play([]), answers: [1, 2, 3, 4, 5, 6] }), false, "más fallos que vidas");
     assert.equal(isTiroRun({ ...play([]), answers: ["1"] }), false);
     assert.equal(isTiroRun({ ...play([]), current: { id: 10, map: {} } }), false);
     assert.equal(isTiroRun(null), false);
